@@ -1,201 +1,242 @@
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+APOTHEOSIS COMMUNITY LICENSE
+Version 0.2
 
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+Copyright © 2026 SrPatsu21 and successors
 
-   1. Definitions.
+PREAMBLE
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+Apotheosis is built by and for its community. This license lets anyone study,
+use, modify and share the code for free, and lets researchers and content
+creators freely build on top of the project. In return: (1) the code stays
+open to the community: free products open their code immediately, and private
+products must open it after a fixed time; and (2) whoever earns money from a
+product that depends on the Software shares a small part of the net profit
+with the project, so that development can continue.
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
+This is NOT an OSI-approved "open source" license. It is a community-open
+license.
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+1. DEFINITIONS
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+"Licensor" means SrPatsu21 and any person or legal entity to which the
+Licensor's rights in the Software are later assigned or transferred.
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+"Software" means the source code, shaders, build scripts and documentation of
+Apotheosis published by the Licensor in the official repository, excluding
+Third-Party Components and Assets.
 
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+"Third-Party Components" means code and libraries written by others, listed in
+the NOTICE file or included together with their own license.
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+"Assets" means models, textures, audio, fonts and any other non-code content.
+Assets are governed by docs/ASSETS.md.
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+"Derivative Work" means any work that contains, or is derived from, Software
+code, including forks, modified versions and ports.
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
+"Dependent Work" means any mod, plugin, extension, server software, hosted
+server or application that requires the Software (or a Derivative Work) in
+order to run or operate, whether or not it contains Software code.
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+"Product" means a Derivative Work or a Dependent Work.
 
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+"Free Access Product" means a Product that anyone can obtain, enter and use
+without paying, even if it receives Revenue in other ways (for example
+cosmetics or advertising).
 
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+"Paid Access Product" means a Product that requires a payment to obtain,
+enter or use it (for example a purchase, a subscription or a paid entry).
 
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
+"Runnable Version" means a build of a Product that users can run, identified
+by a version number, tag or release. It counts from the moment it is first made
+available to anyone other than you.
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+"Revenue" means any money or other consideration received, directly or
+indirectly, for a Product, including sales, subscriptions, paid or tiered
+access, in-game purchases, paid ranks, cosmetics or perks, advertising or
+sponsorship shown inside the Product, and donations that give the donor
+benefits, priority or access. Revenue does not include voluntary donations
+that give the donor no benefit, nor anything earned from a Free Use
+(Section 3).
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+"Commercial Exploitation" means receiving Revenue from a Product.
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+"Allowable Costs" means, for a Calendar Quarter, the following amounts
+actually paid and documented: (i) payment-processor and platform fees;
+(ii) taxes levied on the Revenue itself (such as sales taxes or VAT, but not
+income taxes); and (iii) direct operating costs of the Product (such as
+hosting and infrastructure, licensed third-party content, and payments to
+people working on the Product at market rates). The following are NOT
+Allowable Costs: income taxes, distributions to owners or partners, unrelated
+or undocumented expenses, and payments to affiliates above market value.
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+"Net Profit" means the Revenue received in a Calendar Quarter minus the
+Allowable Costs of that Calendar Quarter. If the result is negative, the Net
+Profit of that quarter is zero and the loss is not carried forward.
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
+"Allowance" means USD 1,000 of Net Profit per Calendar Year. It is counted
+once per licensee, for all of that licensee's Products together, and
+affiliated people or entities share one Allowance.
 
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
+"Royalty" means 5% of the Net Profit that exceeds the Allowance.
 
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
+"Calendar Quarter" means each period of three months ending on March 31,
+June 30, September 30 and December 31.
 
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
+2. GRANT OF LICENSE
 
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
+Subject to Sections 4 and 5 and the other terms of this License, the Licensor
+grants you a worldwide, non-exclusive license to use, reproduce, modify and
+distribute the Software and Derivative Works. Ownership of the Software is not
+transferred. The Licensor keeps all rights not expressly granted.
 
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
+3. FREE USES
 
-   END OF TERMS AND CONDITIONS
+The following are always free of Royalty, even if you earn money in other
+ways:
 
-   APPENDIX: How to apply the Apache License to your work.
+(a) academic, scientific, research and educational use;
+(b) content creation about or using the Software, such as videos, live
+    streams, tutorials, articles, screenshots, reviews, podcasts, courses and
+    broadcasts of competitions, even when monetized through the platform on
+    which the content is published;
+(c) personal use and evaluation;
+(d) Products that receive no Revenue, including free mods, free servers and
+    free forks that are funded only by voluntary donations or by free
+    collaboration;
+(e) contributions to the project.
 
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
+Monetizing content about Apotheosis is not Commercial Exploitation of a
+Product. A Free Use does not release you from Section 5 if you distribute a
+Product.
 
-   Copyright © 2026 SrPatsu21
+4. ROYALTY FOR COMMERCIAL EXPLOITATION
 
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
+4.1 Obligation. If you engage in Commercial Exploitation, you must pay the
+Royalty. The Allowance is free of Royalty. Net Profit is calculated for each
+Calendar Quarter, and the Allowance is used up quarter by quarter during the
+Calendar Year.
 
-       http://www.apache.org/licenses/LICENSE-2.0
+4.2 Statement and payment. Within 30 days after the end of each Calendar
+Quarter in which you received Revenue, you must send a statement showing the
+Revenue, the Allowable Costs (with supporting documents), the Net Profit, the
+Allowance used and the Royalty, and pay the Royalty to the Licensor, or to the
+person the Licensor designates, by the method published in the official
+repository or provided on request.
 
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
+4.3 Records and audit. You must keep accurate records for five years. Not more
+than once every 12 months and with 15 days' notice, the Licensor may have an
+independent accountant, bound by confidentiality, verify your statements. If
+the audit finds an underpayment above 5% of the Royalty due, you bear the cost
+of the audit.
+
+4.4 Late payment. Late amounts bear interest and monetary adjustment as
+allowed by applicable law.
+
+4.5 No circumvention. You must not structure a Product (for example through
+affiliates, bundling, splitting one Product into several to multiply the
+Allowance, a free product with a paid unlock, or donations in exchange for
+perks) in order to avoid Revenue or the Royalty.
+
+4.6 Separate agreements. The Licensor may offer different terms to you in a
+separate written agreement signed by the Licensor.
+
+4.7 Currency. Amounts in other currencies are converted to USD at the PTAX
+exchange rate published by the Central Bank of Brazil for the last business
+day of the Calendar Quarter.
+
+5. COMMUNITY SOURCE
+
+5.1 Scope. This Section applies to every Product that you distribute or make
+available to other people, including code that runs on players' machines,
+mods, clients and forks. It does not apply to code that only runs on machines
+you operate and is never distributed to anyone (for example the server-side
+code of a server), nor to private use.
+
+5.2 Free Access Products. For a Free Access Product, you must publish the
+complete source code of everything you distribute (including client-side
+modifications and mods), in a public repository, free of charge, under this
+License, at the time you first distribute each Runnable Version.
+
+5.3 Paid Access Products. For a Paid Access Product, you may keep the source
+code private, but you must publish the complete source code of each Runnable
+Version, in a public repository, free of charge, under this License and with
+build instructions, no later than:
+
+(a) 3 years after the first distribution of that Runnable Version, for mods,
+    plugins, servers and other Dependent Works; and
+(b) 5 years after the first distribution of that Runnable Version, for
+    Derivative Works that are forks, ports or modified versions of the
+    Software itself.
+
+Each Runnable Version has its own deadline. You may always publish earlier.
+
+5.4 Source commitment. For each Runnable Version that you keep private, at its
+first distribution you must send the Licensor the SHA-256 hash of the complete
+source archive of that version (or deposit the archive with an escrow agent
+accepted by the Licensor). When you publish the source under Section 5.3, the
+Licensor may check it against that hash. Publishing source that does not match
+is a breach of this License.
+
+5.5 Effect of publication. Source code published under this Section is part of
+the community code and may be used by anyone under this License. Publishing it
+does not end your Royalty obligation for Revenue you receive.
+
+5.6 Change of model. If a Product changes from Paid Access to Free Access,
+Section 5.2 applies to every Runnable Version you distribute from then on. The
+deadlines of Section 5.3 for earlier Runnable Versions continue to apply.
+
+6. CONDITIONS
+
+6.1 Notices. You must keep all copyright notices, this License and the NOTICE
+file, and mark clearly the files you have changed.
+
+6.2 Trademark. No trademark rights are granted. See docs/TRADEMARK.md. Forks
+and modified versions must use a different name and must not claim to be
+official.
+
+6.3 Prohibited monetization. You may not use the Software in a Product that
+includes the gambling mechanics prohibited in docs/SERVER_POLICY.md. Loot boxes
+that cannot be obtained with real money are not prohibited, as described in
+that document.
+
+7. THIRD-PARTY COMPONENTS AND ASSETS
+
+This License does not cover Third-Party Components or Assets. Each of them
+remains under its own license, which you must follow. See the NOTICE file and
+docs/ASSETS.md. Where this License and the license of a component or asset
+conflict, the license of that component or asset governs that component or
+asset only.
+
+8. CONTRIBUTIONS
+
+Contributions are governed by docs/CONTRIBUTING.md. Any contribution
+intentionally submitted to the project is deemed to be submitted under the
+terms of that document.
+
+9. TERM AND TERMINATION
+
+This License lasts until terminated. It terminates automatically if you
+breach it. If you cure a first breach within 30 days after notice from the
+Licensor, your license is reinstated. Royalties that have already accrued,
+Sections 5.3 to 5.5 for versions already distributed, and Sections 10 to 13
+survive termination. People who received copies from you under this License
+keep their license as long as they comply with it.
+
+
+12. DISCLAIMER AND LIMITATION OF LIABILITY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. TO THE
+MAXIMUM EXTENT PERMITTED BY LAW, THE LICENSOR IS NOT LIABLE FOR DAMAGES
+ARISING FROM THE USE OF THE SOFTWARE. THE LICENSOR IS NOT RESPONSIBLE FOR
+THIRD-PARTY PRODUCTS, MODS, SERVERS OR CONTENT.
+
+13. GOVERNING LAW
+
+This License is governed by the laws of Brazil. The forum is [to be defined].
+
+13. NEW VERSIONS
+
+The Licensor may publish new versions of this License. A new version applies
+to versions of the Software released after its publication. You may keep using
+the versions you already have under the license version you received them.

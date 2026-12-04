@@ -48,48 +48,31 @@
 
 ## Docker
 
-### Copy lib
+## SSH password (Docker secret)
+
+The root SSH password is not stored in `docker-compose.yml`. It is read from a
+Docker secret file. Create the file once, replacing `your-password` with the
+password you want:
 
 - Linux
 
-    ```shell
-    set -e
-
-    IMAGE="srpatsu21/dear-glfw-vulkan-compiler:1.3.0"
-    DEST="."
-
-    mkdir -p "$DEST"
-
-    docker run --rm \
-        -v "$(pwd)/$DEST":/copy-dest \
-        "$IMAGE" \
-        bash -c "
-            cp -r /workspace/lib /copy-dest || true
-        "
-
-    echo "files from container copied to $DEST"
-    sudo chmod 755 -R .
-    ```
+  ```shell
+  mkdir -p secrets build
+  printf '%s' 'your-password' > secrets/ssh_root_password.txt
+  chmod 600 secrets/ssh_root_password.txt
+  printf 'secrets/\nbuild/\n' >> .gitignore
+  ```
 
 - Windows
 
-    ```shell
-    $ErrorActionPreference = "Stop"
+  ```shell
+  New-Item -ItemType Directory -Force secrets, build | Out-Null
+  Set-Content -NoNewline -Path secrets\ssh_root_password.txt -Value 'your-password'
+  Add-Content -Path .gitignore -Value "secrets/", "build/"
+  ```
 
-    $image = "srpatsu21/dear-glfw-vulkan-compiler:1.3.0"
-    $dest = "."
-
-    if (-not (Test-Path $dest)) {
-        New-Item -ItemType Directory -Path $dest | Out-Null
-    }
-
-    docker run --rm -v "${PWD}\$dest:/copy-dest" $image `
-        bash -c "
-            cp -r /workspace/lib /copy-dest || true
-        "
-
-    Write-Host "Files from container copied to $dest"
-    ```
+If the secret file is missing, the container still starts, but SSH password
+login is disabled.
 
 ### Init container
 
@@ -101,37 +84,55 @@ docker compose up -d
 
 <https://youtu.be/8gUtN5j4QnY>
 
-### Compile
+or you can access it by VS Code or SSH (`ssh root@localhost -p 2222`, using the
+password from the secret file).
 
-Use the scripts container terminal
+- Run script
+  - Linux Debug
 
-```shell
-./scripts/build_windows.sh
-```
+    ```shell
+    ./scripts/build_linux.sh
+    ```
 
-### To stop container
+  - Linux Release
 
-```shell
-docker compose stop
-```
+    ```shell
+    ./scripts/build_linux_release.sh
+    ```
 
-### Run with wine (Linux)
+  - Windows Debug
 
-- Script to install (not working)
+    ```shell
+    ./scripts/build_windows.sh
+    ```
 
-```shell
-sudo apt install winbind wine
-chmod +x scripts/install_vulkansdk_wine.sh
-./scripts/install_vulkansdk_wine.sh
-```
+  - Windows Release
 
-- Run
+    ```shell
+    ./scripts/build_windows_release.sh
+    ```
 
-```shell
-cd build-windows
-source ./wine-vulkan-env.sh
-wine Apotheosis_client.exe
-```
+  - Others scripts
+
+    ```shell
+    ./scripts/build_all_debug.sh
+    ./scripts/build_all_release.sh
+    ./scripts/build_all.sh
+    ```
+
+## Build output
+
+Build trees are created under `BUILD_ROOT` (`/build` in the container), which is
+mapped to `./build` on the host:
+
+| Script                        | Folder                      |
+| ----------------------------- | --------------------------- |
+| `build_linux.sh`              | `build/build`                 |
+| `build_linux_release.sh`      | `build/build-release`         |
+| `build_windows.sh`            | `build/build-windows`         |
+| `build_windows_release.sh`    | `build/build-windows-release` |
+
+To build somewhere else, change the `./build:/build` volume in `docker-compose.yml`.
 
 ## Textures and Models
 
