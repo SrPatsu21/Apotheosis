@@ -10,6 +10,8 @@ project(
     LANGUAGES C CXX
 )
 
+cmake_policy(SET CMP0079 NEW)
+
 # ============================================================
 # Build options
 # ============================================================
@@ -262,6 +264,32 @@ if(BUILD_CLIENT)
 
     add_subdirectory(lib/KTX-Software)
 
+    # Keep KTX shared libraries in the project's lib directory
+    if(UNIX AND NOT APPLE)
+        if(TARGET ktx)
+            set_target_properties(ktx PROPERTIES
+                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+            )
+        endif()
+
+        if(TARGET ktx_read)
+            set_target_properties(ktx_read PROPERTIES
+                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+            )
+        endif()
+    endif()
+
+    # MinGW POSIX threads support for KTX / ASTC encoder
+    if(WIN32)
+        if(TARGET ktx)
+            target_link_libraries(ktx PRIVATE winpthread)
+        endif()
+
+        if(TARGET ktx_read)
+            target_link_libraries(ktx_read PRIVATE winpthread)
+        endif()
+    endif()
+
     # --------------------------------------------------------
     # Shader compilation
     # --------------------------------------------------------
@@ -411,8 +439,9 @@ if(BUILD_CLIENT)
             Xcursor
         )
 
-        # Shared libs (e.g. libktx) are looked up in lib/ next to the executable
+        # Shared libs are located in lib/ next to the executable
         set_target_properties(${PROJECT_NAME}_client PROPERTIES
+            BUILD_RPATH "$ORIGIN/lib"
             INSTALL_RPATH "$ORIGIN/lib"
             BUILD_WITH_INSTALL_RPATH TRUE
         )
@@ -451,11 +480,4 @@ endif()
 # ============================================================
 # Mods directory creation (no target dependency)
 # ============================================================
-set(MODS_DIR ${CMAKE_BINARY_DIR}/mods)
-
-add_custom_target(CreateModsDir ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-        ${MODS_DIR}/common
-        ${MODS_DIR}/client
-        ${MODS_DIR}/server
-)
+include(${CMAKE_SOURCE_DIR}/cmake/GameMods.cmake)

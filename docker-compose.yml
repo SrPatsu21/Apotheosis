@@ -21,11 +21,12 @@ services:
 
             # Project files you edit on the host (libs are NOT mounted)
             - ./CMakeLists.txt:/workspace/CMakeLists.txt
-            - ./toolchain-mingw.cmake:/workspace/toolchain-mingw.cmake
+            - ./cmake:/workspace/cmake
             - ./src:/workspace/src
             - ./scripts:/workspace/scripts
             - .gitignore:/workspace/.gitignore
             - ./uml:/workspace/uml
+            - ./assets:/workspace/assets
 secrets:
     ssh_root_password:
         # Plain-text file containing only the password; see "SSH password" above

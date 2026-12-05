@@ -1,6 +1,6 @@
 // UI.cpp
 #include "UI.hpp"
-#include "../CoreVulkan.hpp"
+#include "vulkan_core/CoreVulkan.hpp"
 
 UI::UI():
     window(nullptr),

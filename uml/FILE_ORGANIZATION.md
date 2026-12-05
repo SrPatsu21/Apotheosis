@@ -3,6 +3,9 @@
 Orientation guide: what goes in each folder and what must **not** go there.
 Logic and organization only, no code.
 
+The guide describes the **target** structure. Where the code is not there yet,
+the gap is listed under "Known gaps" at the end.
+
 ## Dependency rules
 
 ```text
@@ -15,6 +18,24 @@ common  <--  server
 - `client` and `server` never depend on each other, only on `common`.
 - Client and server may run separately, together, or the client may connect
   to a remote server. Nothing in `common` may assume which case applies.
+- The engine never includes anything from `src/common_mods`, `src/client_mods`
+  or `src/server_mods`. Mods include engine headers, never the other way around.
+
+### Client layers
+
+Inside `client/`, a module may only include modules **below** it:
+
+| Layer (top to bottom)                          | May depend on                                  |
+|------------------------------------------------|------------------------------------------------|
+| App: `main.cpp`, `Render.*`, `ConfigTable.hpp`, `ui/` | everything below                        |
+| `render/`                                      | `raytracing/`, `scene/`, `resources/`, `vulkan_core/` |
+| `raytracing/`                                  | `resources/`, `vulkan_core/`                   |
+| `scene/`                                       | `resources/`, `vulkan_core/`                   |
+| `resources/`                                   | `vulkan_core/`                                 |
+| `vulkan_core/`                                 | nothing in `client/`                           |
+
+`scene/` and `raytracing/` do not depend on each other. Anything they both need
+goes down into `resources/`, or up into `render/` if it coordinates them.
 
 ---
 
@@ -27,7 +48,8 @@ Pure geometric types.
 - Not allowed: buffers, Vulkan.
 
 ### `common/assets/`
-Asset loading, identity and versioning. **The only Assimp entry point in the project.**
+Asset loading, identity and versioning (**code only**, never asset files).
+**The only Assimp entry point in the project.**
 - Importer returns plain CPU data:
   - per-submesh geometry (always)
   - optional visual attributes (normals, UVs, tangents)
@@ -40,7 +62,8 @@ Asset loading, identity and versioning. **The only Assimp entry point in the pro
   - the path is the ID: two assets can never share the same ID
   - stores a content hash per asset, used only for integrity checks
   - several versions of the same asset can coexist
-- Not allowed: GPU upload, GPU textures.
+- Not allowed: GPU upload, GPU textures, model/texture files (those live in
+  the root `assets/` folder).
 
 ### `common/animation/`
 Deterministic animation, CPU only.
@@ -50,15 +73,16 @@ Deterministic animation, CPU only.
 
 ### `common/accel/`
 Acceleration structures. Everything BVH/AS lives here.
+- Root: the container type (`AS`), primitive references and build utilities.
 - `builders/`: BinnedSAH and the builder templated on BVH width.
   Also supports **joining several BLAS trees into one** (used for logical body parts).
 - `nodes/`: BVH nodes, BLASInstance, TLASInstance.
-- `layout/`: flattened GPU formats, one per width.
+- `layout/`: flattened, GPU-packed node formats, one per width.
 - `query/`: CPU raycast, overlap and collision.
   Queries accept a **max depth**: traversal stops at that depth and the node
   bounds are used as the approximation (no triangle tests).
-- `config/`: BVH width and constants. **A single header**, also used to generate
-  the GLSL `#define`s (prevents shader/CPU drift).
+- `config/`: BVH width and constants. **A single source of truth**: the CMake
+  variable `BVH_WIDTH`, passed to C++ and to GLSL (prevents shader/CPU drift).
 - BLAS is **per submesh** (shared between instances, key = asset + submesh index).
   The TLAS references BLAS by ID.
 - BLAS refit support (animation).
@@ -77,6 +101,20 @@ Shared networking. See the dedicated section below.
 - `protocol/`: message definitions and serialization.
 - `transport/`: transport abstraction (real network and local loopback).
 - Not allowed: client-only or server-only session logic.
+
+### `common/mod_loader/`
+Mod loading API, usable by both sides, no Vulkan. Anything that needs a mod's
+code calls it, at any time.
+- Reads `mod.json` and checks name, version, game version and build type against
+  the values baked into the binary.
+- Resolves dependencies and load order.
+- Platform layer over `dlopen` / `LoadLibrary`.
+- Public header of the single `extern "C"` entry point and the `HostApi` table
+  handed to it.
+- Generic registry of named extension points; unloads in reverse order.
+- Reads and compares `mods.json` (see the Mods section).
+- Not allowed: knowing any specific extension point. Those interfaces live in
+  each side's `mod_api`.
 
 ---
 
@@ -101,9 +139,9 @@ Shared networking. See the dedicated section below.
 
 ## Assets: naming, versioning and distribution (decisions)
 
-**Layout**
+**Layout** (project root, not under `src/`)
 
-```
+```text
 assets/<namespace>/<version>/<asset-name>
 ```
 
@@ -122,14 +160,22 @@ assets/<namespace>/<version>/<asset-name>
   asset changes.
 
 **Asset name**
-- Lowercase ASCII, snake_case, no spaces.
+- Lowercase ASCII, snake_case, no spaces, no hyphens.
 - Unique inside its version folder.
+- The name applies to the asset **folder**. Files inside keep their original
+  names, because glTF files reference their buffers and textures by relative path.
 
 **Identity**
 - An asset is identified by `namespace + version + asset-name`, which is also its
   path. Two assets cannot share the same path, so ID conflicts (for example between
   mods) cannot happen by construction.
 - The content hash is not identity; it only checks that the file is intact.
+
+**Version control**
+- Asset files are **not** stored in the repository. Only license and attribution
+  files (`ASSETS_LICENSE.txt` and each asset's `license.txt`) are tracked.
+- This matches the distribution model: the official assets come from the client's
+  download sources, not from the repository.
 
 **Validation and transfer**
 1. The server sends a manifest of the assets it uses (IDs and hashes).
@@ -141,7 +187,7 @@ assets/<namespace>/<version>/<asset-name>
    - Both can be used; the order of precedence is described under Open points.
 4. The client verifies the hash after downloading. A mismatch is an explicit error.
 5. Assets of a server that differs from official go into that server's
-   `_server_<name>` namespace, so no separate cache folder is needed.
+   `server_<name>` namespace, so no separate cache folder is needed.
 
 ---
 
@@ -164,9 +210,97 @@ Consequences:
 
 ---
 
+## Mods (decisions)
+
+Mods are native C++ built together with the game and loaded as shared libraries
+(`.so` on Linux, `.dll` on Windows).
+
+**Source layout.** The three folders are siblings of `common`, `client` and
+`server` on purpose, so the engine source globs never compile mod code into the game.
+
+```text
+src/common_mods/<name>_mod/   code compiled into both outputs
+src/client_mods/<name>_mod/   client-only code
+src/server_mods/<name>_mod/   server-only code
+```
+
+- One `mod.cmake` per mod, in any one of the three folders, declares it with
+  `add_game_mod(<name>_mod VERSION <mod version> DEPENDS ...)`. It is processed by
+  `cmake/GameMods.cmake`.
+- Common mod code follows the `common` rules (no Vulkan). It is compiled once per
+  side, so the server build catches any violation.
+- A mod's assets use the same name as namespace: `assets/<name>_mod/<version>/...`.
+
+**Output**
+
+```text
+<build>/mods/<name>_mod/<version>/
+├── mod.json
+├── <name>_mod_client.so|.dll
+└── <name>_mod_server.so|.dll
+```
+
+- At most two binaries per mod, one per side. There is never a `common` binary.
+  A side without code (its own or common) gets no file.
+- The build writes straight into the game's build folder, so one build produces
+  game and mods. The four variants (Linux/Windows, Debug/Release) keep their own
+  build folders and use the existing build scripts. `make Mods` rebuilds only mods.
+
+**Version**
+- `<game version>_<mod version>`, for example `1.0.0_m1`.
+- A mod is valid only for the exact game version and build type (Debug or Release)
+  it was built with, because it is built from the game's own headers.
+- Name, version, game version and build type are also baked into each binary, and
+  the loader refuses a mismatch with `mod.json`.
+
+**`mod.json`** (generated by the build, never written by hand, next to the binaries)
+- `name`, `version`, `game_version`, `build_type`.
+- `dependencies`: list of `{ name, version }` (the version is optional).
+- `client`, `server`: file name **without extension** of each binary that exists.
+  The loader adds the platform extension, so one manifest works on both systems.
+
+**`mods.json`** (the list of mods a server runs; not the same file as `mod.json`)
+- Name and version of each active mod.
+- Sent by the server to the client when it connects. The client compares it with
+  its installed mods and refuses to join if one is missing or different.
+- Nothing else comes from the server: **no mod code is ever downloaded or executed
+  because a server asked for it.**
+
+**Loading**
+- The server loads its mods at start-up only.
+- The client may load (and unload) mods at runtime, for example when joining a server.
+- Loading and unloading happen at a safe point (between frames, GPU idle), and a
+  mod's providers are always removed from the extension points before its library
+  is unloaded.
+
+**Extension points**
+- The game names them. Each has an interface (for example the clear value provider
+  used by `CommandManager`) and a collection that the game reads.
+- A mod registers its implementations by name through the `HostApi` table passed
+  to its entry point. A mod never links against game symbols, so it works the same
+  on Linux and Windows.
+
+**Boundary rules** (what may cross between the game and a mod)
+- Plain data, Vulkan structs and interfaces with virtual functions.
+- No `std::` containers or strings in interface signatures. The game hands the mod
+  small helper objects (sinks) and the mod only calls them, so memory is always
+  allocated and freed on the same side.
+- No exceptions and no `dynamic_cast` / `typeid` across the boundary. The MinGW
+  Debug build already needs a workaround for `type_info`.
+- A mod owns its providers and destroys them; the game only holds pointers until
+  they are unregistered.
+
+**Build scripts**
+- The `mods/` folder is its own tree inside the build folder. A script that
+  collects DLLs for the game (the Windows one copies every DLL found in
+  subfolders next to the executable) must skip `mods/`.
+
+---
+
 ## `server/`
 
 - `net/`: client sessions, manifest, state snapshots.
+- `mod_api/`: interfaces and extension points a server mod can use.
 - `simulation/`: simulation loop, animation step control, decision of which asset
   each entity uses.
 - `collision/`: server-side grouping of submeshes into logical parts and
@@ -177,48 +311,75 @@ Consequences:
 
 ## `client/`
 
+Files at the client root are application glue: `main.cpp`, `Render.*` (frame
+orchestration) and `ConfigTable.hpp` (render configuration enums, not BVH constants).
+
 ### `client/vulkan_core/`
-Pure Vulkan infrastructure.
-- Device, swapchain, framebuffers, command buffers, descriptors, buffers,
-  image utilities, pipeline and render pass helpers.
-- Knows nothing about scene, BVH or materials.
+Pure Vulkan infrastructure, generic and reusable.
+- `CoreVulkan`, `BufferManager`, `VulkanDebugMarker`
+- `swapchain_framebuffer/`: swapchain and framebuffer management.
+- `image/`: image creation, views, mipmaps, multisampled color targets.
+- `render_pass/`: generic render pass helpers.
+- `graphics_pipeline/`: shader module loading and pipeline-state helpers.
+- Knows nothing about scene, BVH, materials or specific passes.
 
 ### `client/resources/`
 GPU resource upload.
-- Vertex/index buffers, textures, samplers, materials, material descriptors.
+- `mesh/`: vertex/index buffers, GPU mesh.
+- `material/`: materials, material layouts and descriptors.
+- `texture/`: textures, samplers, KTX2 loading, the stb implementation file.
+- `ResourceManager` and the model loader that feeds it.
 - Consumes the plain data from `common/assets`.
 
 ### `client/scene/`
 Renderable scene state.
-- Renderable instances, lights, camera, particles (data and registration).
+- `instance/`: renderable instances, per-instance data and registration.
+- `camera/`, `light/`, `particle/`: data, descriptors and registration.
 - Fed by the state that arrives from the network.
-- Not allowed: draw commands.
+- Not allowed: draw commands, batching, pipelines.
 
 ### `client/raytracing/`
-- `IAccelerationBackend`: single interface.
+- `IAccelerationBackend`: single interface (**planned**).
 - `shader_bvh/`: uploads the layouts from `common/accel/layout` into buffers;
-  lightweight path for machines with Vulkan 1.2 only.
+  lightweight path for machines with Vulkan 1.2 only. Today it also holds the
+  CPU-side BLAS/TLAS builders that depend on GPU mesh types.
 - `hardware_rt/`: native AS (`VK_KHR_acceleration_structure`), built from
-  vertex/index buffers and the instance list.
+  vertex/index buffers and the instance list (**planned**).
 - Not allowed: the CPU BVH itself (lives in `common/accel`).
 
 ### `client/render/`
-Drawing.
+Drawing. Everything that records or configures a pass.
+- Root: `RenderBatch`, `BatchKey`, `GraphicsPipelineManager`, `GlobalDescriptorManager`.
+- `render_pass/`, `frame_buffer/`, `buffers/` (GBuffer, transparent GBuffer,
+  deferred lighting targets and their descriptors).
+- `pipeline_layouts/`, `pipelines/`: one layout and one pipeline provider per pass,
+  including particles.
+- `record/`: draw command recording per pass, including particles.
+- `command_buffer/`: command buffer management for the frame.
 - Passes: geometry/GBuffer, transparency, lighting, composite, particles.
 - Asks the acceleration backend for the structure and picks the path at runtime.
 
 ### `client/net/`
-- Server session, manifest handling, applying snapshots to `scene`.
+- Server session, manifest handling, applying snapshots to `scene` (**planned**).
 - Asset downloader: fetches missing or mismatched assets into the right
   namespace folder and verifies their hash.
 - Built-in source manifest shipped with the client, plus any source the server provides.
+
+### `client/mod_api/`
+- Public interfaces a client mod can implement (the providers) and the names of the
+  client extension points. This is what a client mod includes.
+- Only declarations: no draw code.
 
 ### `client/ui/`
 - ImGui and screens. No game logic or heavy rendering.
 
 ### `client/shaders/`
 - GLSL sources, separated from models.
-- `raytracing/bvh.glsl` isolated; the rest (lighting, gbuffer) split per pass.
+- One folder per pass: `geometry/`, `lighting/`, `composite/`, `particles/`.
+- `raytracing/bvh.glsl` isolated (an include, not compiled on its own).
+- Files named `*.vert.glsl`, `*.frag.glsl`, `*.comp.glsl` are compiled
+  automatically; any other `.glsl` is an include, reached with `-I` on the
+  shaders root.
 
 ---
 
@@ -226,6 +387,51 @@ Drawing.
 
 - `assets/`: namespaced and versioned assets (layout above). The server also
   reads geometry from here.
+- `uml/`: documentation, including this guide.
+- `cmake/`: CMake modules (`GameMods.cmake`).
+- `src/{common,client,server}_mods/`: mod sources (see Mods).
+- `lib/`: third-party code. `build/`: build output.
+
+---
+
+## Known gaps
+
+These are places where the code does not yet match the guide.
+
+**Needs splitting** (the file mixes responsibilities; do not move, split first)
+
+| File | Problem | Parts and destination |
+|------|---------|-----------------------|
+| `Vertex.hpp` | Plain vertex data and the Vulkan vertex-input description in one type. **This blocks most of the list below.** | plain data -> `common/geometry`; Vulkan description -> `client/resources/mesh` |
+| `MeshImportData.hpp` | Holds `Vertex`, so it is Vulkan-coupled | plain import data -> `common/assets` |
+| `AssimpModelLoader` | Returns `MeshImportData` | importer -> `common/assets`; GPU buffer creation stays in `client/resources` |
+| `BLASInstanceBuilder`, `TLASInstanceBuilder`, `TLASBuildInput` | Take GPU mesh types | generic build -> `common/accel`; the rest stays in `shader_bvh` |
+| `AccelerationStructureManager` | CPU BLAS building mixed with Vulkan buffer upload | CPU build -> `common/accel`; upload stays in `shader_bvh` |
+| `RenderInstanceManager` | Instance state mixed with batch registration and GPU upload | state -> `common/world` (long term) and `scene`; registration -> `render` |
+
+**Layer violations** (re-run the include checks to confirm the current state)
+- `scene/` includes from `render/` (`RenderBatch`, `GraphicsPipelineManager`,
+  `BatchKey`). Comes from `RenderInstanceManager` owning batch registration.
+- `resources/ResourceManager` includes `raytracing/shader_bvh/AccelerationStructureManager`,
+  and `raytracing/` includes `resources/mesh/Mesh`. This is a cycle. `resources/`
+  must not know `raytracing/`; whoever coordinates (`render/` or `Render.cpp`)
+  should call the acceleration manager after a mesh is uploaded.
+
+**Pending cleanup**
+- `render/layouts/` (`IPipelineLayoutProvider`, `MeshPipelineLayoutProvider`) should
+  be merged into `render/pipeline_layouts/`.
+- `triangle.vert.glsl` / `triangle.frag.glsl` fit no pass. Check whether any code
+  references them; delete if not.
+- Asset folder `thresher_-_base` breaks the naming rule (hyphens).
+- Empty folders that Git will not track: `common/{animation,query,world}` exist only
+  on disk, and `common/assets` does not exist yet. Add a `.gitkeep` or create them
+  when the first file arrives.
+- The hardcoded model paths in `Render.cpp` must point to the new asset layout
+  for any newly added model.
+- `common/mod_loader`, both `mod_api` folders, the `HostApi` and the list of
+  extension points do not exist yet. `cmake/GameMods.cmake` is written but untested.
+- The engine globs (`src/client`, `src/server`, `src/common`) need no change for
+  mods, because mod sources are in sibling folders.
 
 ---
 
@@ -233,6 +439,13 @@ Drawing.
 
 1. **Source precedence and trust** (proposal): the client's built-in sources come
    first for the namespaces they cover (for example `default`). A source provided
-   by a server applies only to that server's own `_server_<name>` namespace (and
+   by a server applies only to that server's own `server_<name>` namespace (and
    anything it declares there), so a server can never redirect the download of
    `default` or other namespaces' assets.
+2. **Client unloading** (to confirm): the guide assumes the client can unload mods
+   at runtime, for example when leaving a server. If the client only loads, the
+   unload rules can be dropped.
+3. **`HostApi` and extension points**: which extension points exist first (clear
+   values, ...) and how a mod orders its providers.
+4. **`mods.json` details**: where each side keeps its list of enabled mods, and
+   whether the list carries a binary hash.

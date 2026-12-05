@@ -1,0 +1,17 @@
+#pragma once
+
+#include "common/geometry/AABB.hpp"
+#include "common/accel/AS.hpp"
+#include "common/accel/nodes/BLASInstance.hpp"
+#include "common/accel/config/accelerationStructureConfig.hpp"
+
+struct TLASBuildInput
+{
+    AABB bounds;
+    glm::mat4 inverseTransform;
+
+    uint64_t vertexAddress;
+    uint64_t indexAddress;
+
+    AS<DefaultBLASNode, BLASInstance>* blas;
+};

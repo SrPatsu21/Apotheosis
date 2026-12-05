@@ -1,12 +1,12 @@
 #include "Render.hpp"
-#include "graphics_pipeline/pipelines/IPipelineProvider.hpp"
-#include "raytracing/render_pass/GeometryGBufferRenderPassProvider.hpp"
-#include "raytracing/render_pass/TransparentGBufferRenderPassProvider.hpp"
-#include "raytracing/render_pass/DeferredLightingRenderPassProvider.hpp"
-#include "raytracing/render_pass/CompositeRenderPassProvider.hpp"
-#include "raytracing/frame_buffer/GBufferFramebufferProvider.hpp"
-#include "raytracing/frame_buffer/DeferredLightingFramebufferProvider.hpp"
-#include "raytracing/frame_buffer/CompositeFramebufferProvider.hpp"
+#include "render/pipelines/IPipelineProvider.hpp"
+#include "render/render_pass/GeometryGBufferRenderPassProvider.hpp"
+#include "render/render_pass/TransparentGBufferRenderPassProvider.hpp"
+#include "render/render_pass/DeferredLightingRenderPassProvider.hpp"
+#include "render/render_pass/CompositeRenderPassProvider.hpp"
+#include "render/frame_buffer/GBufferFramebufferProvider.hpp"
+#include "render/frame_buffer/DeferredLightingFramebufferProvider.hpp"
+#include "render/frame_buffer/CompositeFramebufferProvider.hpp"
 
 #include <chrono>
 
@@ -486,10 +486,10 @@ void Render::initInstances() {
     // ------------------------------------------------------------------
     // Meshes (fetched once, reused by every instance)
     // ------------------------------------------------------------------
-    auto floorMesh    = resourceManager->getMesh("models/floor/Untitled.gltf");
-    auto maxwellMesh  = resourceManager->getMesh("models/Maxwell/Untitled.gltf");
-    auto globeMesh    = resourceManager->getMesh("models/GLASSGLOBE/GLASSGLOBE.gltf");
-    auto paneMesh     = resourceManager->getMesh("models/GlassPane/glasspane.gltf");
+    auto floorMesh    = resourceManager->getMesh("assets/default/1.0.0_m1/floor/Untitled.gltf");
+    auto maxwellMesh  = resourceManager->getMesh("assets/default/1.0.0_m1/maxwell/Untitled.gltf");
+    auto globeMesh    = resourceManager->getMesh("assets/default/1.0.0_m1/glass_globe/GLASSGLOBE.gltf");
+    auto paneMesh     = resourceManager->getMesh("assets/default/1.0.0_m1/glass_pane/glasspane.gltf");
 
     // ------------------------------------------------------------------
     // Helper: creates an instance, places it and updates its model matrix.

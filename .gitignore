@@ -1,12 +1,13 @@
-#* libs
+# Third-party code and build output
 lib/
-build
+build/
 .vscode
 
-src/client/assets/**/*.gif
-src/client/assets/**/*.ktx2
-src/client/assets/**/*.glb
-src/client/assets/**/*.gltf
-src/client/assets/**/*.bin
+# Secrets
 secrets/
-build/
+
+# Asset files are not versioned (official assets come from the download sources).
+assets/*/**
+!assets/.gitkeep
+!assets/default/.gitkeep
+!assets/mods/.gitkeep
