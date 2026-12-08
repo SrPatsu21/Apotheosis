@@ -486,10 +486,10 @@ void Render::initInstances() {
     // ------------------------------------------------------------------
     // Meshes (fetched once, reused by every instance)
     // ------------------------------------------------------------------
-    auto floorMesh    = resourceManager->getMesh("assets/default/1.0.0_m1/floor/Untitled.gltf");
-    auto maxwellMesh  = resourceManager->getMesh("assets/default/1.0.0_m1/maxwell/Untitled.gltf");
-    auto globeMesh    = resourceManager->getMesh("assets/default/1.0.0_m1/glass_globe/GLASSGLOBE.gltf");
-    auto paneMesh     = resourceManager->getMesh("assets/default/1.0.0_m1/glass_pane/glasspane.gltf");
+    auto floorMesh    = resourceManager->getMesh("default/1.0.0_m1/floor");
+    auto maxwellMesh  = resourceManager->getMesh("default/1.0.0_m1/maxwell");
+    auto globeMesh    = resourceManager->getMesh("default/1.0.0_m1/glass_globe");
+    auto paneMesh     = resourceManager->getMesh("default/1.0.0_m1/glass_pane");
 
     // ------------------------------------------------------------------
     // Helper: creates an instance, places it and updates its model matrix.

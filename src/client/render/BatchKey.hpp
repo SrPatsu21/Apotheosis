@@ -9,6 +9,9 @@
 struct BatchKey
 {
     std::shared_ptr<Mesh> mesh;
+    // TODO: Pointer into Mesh's SubMesh vector; it is only stable because
+    // SubMeshes are never modified after the batches are created. Use the submesh
+    // index instead.
     const SubMesh* subMesh;
     uint32_t material;
     GraphicsPipelineManager::PipelineFlags pipelineFlags;

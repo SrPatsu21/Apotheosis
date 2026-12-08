@@ -1,15 +1,15 @@
 #include "Mesh.hpp"
 
-#include "Mesh.hpp"
-
 Mesh::Mesh(
     VkDevice device,
     BufferManager* bufferManager,
     const std::vector<Vertex>& vertices,
     const std::vector<uint32_t>& indices,
-    const std::vector<SubMesh>& subMeshes
+    const std::vector<SubMesh>& subMeshes,
+    AssetHandle asset
 ) :
-    subMeshes(subMeshes)
+    subMeshes(subMeshes),
+    asset(asset)
 {
     vertexBufferManager =
         std::make_unique<VertexBufferManager>(

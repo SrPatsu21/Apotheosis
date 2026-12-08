@@ -50,6 +50,12 @@ private:
 
     std::vector<std::shared_ptr<BLAS>> blasVector;
 
+    // TODO: Keyed by const Mesh*. Replace with a SubMeshKey (asset handle + submesh index).
+    // TODO: No capacity check against BLAS_NODE_CAPACITY / BLAS_INSTANCE_CAPACITY;
+    // overflowing writes past the end of the GPU buffer.
+    // TODO: createBLAS allocates the shared_ptr before checking blasMap.
+    // TODO: uploadTLAS runs every frame into a single buffer; confirm that
+    // BufferManager::uploadBuffer is synchronous with frames in flight.
     std::unordered_map<
         const Mesh*,
         std::shared_ptr<BLAS>
@@ -68,6 +74,12 @@ private:
     uint32_t blasNodeCount = 0;
     uint32_t blasInstanceCount = 0;
 
+    // TODO: Keyed by const Mesh*. Replace with a SubMeshKey (asset handle + submesh index).
+    // TODO: No capacity check against BLAS_NODE_CAPACITY / BLAS_INSTANCE_CAPACITY;
+    // overflowing writes past the end of the GPU buffer.
+    // TODO: createBLAS allocates the shared_ptr before checking blasMap.
+    // TODO: uploadTLAS runs every frame into a single buffer; confirm that
+    // BufferManager::uploadBuffer is synchronous with frames in flight.
     void uploadBLAS();
     void uploadTLAS();
 
@@ -360,45 +372,6 @@ AccelerationStructureManager<
             mesh,
             blas
         );
-
-        // std::cout
-        //     << "BLAS:"
-        //     << std::endl;
-
-        // std::cout
-        //     << "  Nodes: "
-        //     << blas->nodes.size()
-        //     << " | sizeof: "
-        //     << sizeof(typename decltype(blas->nodes)::value_type)
-        //     << " bytes"
-        //     << " | size: "
-        //     << sizeof(typename decltype(blas->nodes)::value_type) * blas->nodes.size()
-        //     << " bytes"
-        //     << " | allocated: "
-        //     << sizeof(typename decltype(blas->nodes)::value_type) * blas->nodes.capacity()
-        //     << " bytes"
-        //     << std::endl;
-
-        // std::cout
-        //     << "  Instances: "
-        //     << blas->instances.size()
-        //     << " | sizeof: "
-        //     << sizeof(typename decltype(blas->instances)::value_type)
-        //     << " bytes"
-        //     << " | size: "
-        //     << sizeof(typename decltype(blas->instances)::value_type) * blas->instances.size()
-        //     << " bytes"
-        //     << " | allocated: "
-        //     << sizeof(typename decltype(blas->instances)::value_type) * blas->instances.capacity()
-        //     << " bytes"
-        //     << std::endl;
-
-        // std::cout
-        //     << "  Total: "
-        //     << sizeof(typename decltype(blas->nodes)::value_type) * blas->nodes.size()
-        //     + sizeof(typename decltype(blas->instances)::value_type) * blas->instances.size()
-        //     << " bytes"
-        //     << std::endl;
     }
     {
         uploadBLAS();
@@ -476,60 +449,6 @@ AccelerationStructureManager<
             instance.nodeCount = blas.nodeCount;
             instance.instanceOffset = blas.instanceOffset;
         }
-
-        // std::cout
-        //     << "TLAS:"
-        //     << std::endl;
-
-        // std::cout
-        //     << "  Nodes: "
-        //     << tlas.nodes.size()
-        //     << " | sizeof: "
-        //     << sizeof(typename decltype(tlas.nodes)::value_type)
-        //     << " bytes"
-        //     << " | size: "
-        //     << sizeof(typename decltype(tlas.nodes)::value_type) * tlas.nodes.size()
-        //     << " bytes"
-        //     << " | allocated: "
-        //     << sizeof(typename decltype(tlas.nodes)::value_type) * tlas.nodes.capacity()
-        //     << " bytes"
-        //     << std::endl;
-
-        // std::cout
-        //     << "  Instances: "
-        //     << tlas.instances.size()
-        //     << " | sizeof: "
-        //     << sizeof(typename decltype(tlas.instances)::value_type)
-        //     << " bytes"
-        //     << " | size: "
-        //     << sizeof(typename decltype(tlas.instances)::value_type) * tlas.instances.size()
-        //     << " bytes"
-        //     << " | allocated: "
-        //     << sizeof(typename decltype(tlas.instances)::value_type) * tlas.instances.capacity()
-        //     << " bytes"
-        //     << std::endl;
-
-        // std::cout
-        //     << "  Primitives: "
-        //     << primitives.size()
-        //     << " | sizeof: "
-        //     << sizeof(typename decltype(primitives)::value_type)
-        //     << " bytes"
-        //     << " | size: "
-        //     << sizeof(typename decltype(primitives)::value_type) * primitives.size()
-        //     << " bytes"
-        //     << " | allocated: "
-        //     << sizeof(typename decltype(primitives)::value_type) * primitives.capacity()
-        //     << " bytes"
-        //     << std::endl;
-
-        // std::cout
-        //     << "  Total: "
-        //     << sizeof(typename decltype(tlas.nodes)::value_type) * tlas.nodes.size()
-        //     + sizeof(typename decltype(tlas.instances)::value_type) * tlas.instances.size()
-        //     + sizeof(typename decltype(primitives)::value_type) * primitives.size()
-        //     << " bytes"
-        //     << std::endl;
     }
     {
         uploadTLAS();

@@ -15,6 +15,8 @@
 #include "../raytracing/shader_bvh/AccelerationStructureManager.hpp"
 #include "common/accel/config/accelerationStructureConfig.hpp"
 
+#include "common/assets/AssetStore.hpp"
+
 class ResourceManager
 {
 private:
@@ -24,12 +26,18 @@ private:
 
     SamplerManager samplerManager;
 
+    AssetStore assetStore;
+
     TextureManager textureManager;
     MaterialManager materialManager;
 
     AccelerationStructureManager<DefaultTLASBuilder, DefaultBLASBuilder>* accelerationStructureManager;
 
-    std::unordered_map<std::string, std::weak_ptr<Mesh>> meshes;
+    // TODO: Models are never unloaded individually (removing one costs more than
+    // keeping it). Replace the weak_ptr map and CleanupMaps() with plain owning
+    // storage plus a single clear-all path, and make the acceleration manager
+    // reset its offsets and counters on clear.
+    std::unordered_map<AssetHandle, std::weak_ptr<Mesh>> meshes;
 
     static void buildPrimitiveRefs(
         const Mesh& mesh,
@@ -50,9 +58,15 @@ public:
             return bufferManager;
     };
 
-    std::shared_ptr<Mesh> getMesh(
-        const std::string& meshPath
-    );
+    // TODO: getMesh does too much (import, GPU upload, materials, material index
+    // remapping, BLAS creation). Split it into stages.
+    // TODO: BLAS is created per Mesh. It must be created per SubMesh, keyed by
+    // (asset, submesh index).
+    // TODO: The Mesh is created before its SubMeshes get their final material
+    // indices (two-phase init through setSubMeshes). Remap before constructing it.
+    std::shared_ptr<Mesh> getMesh(const std::string& assetId);
+
+    AssetStore& getAssetStore() { return assetStore; }
 
     TextureManager* getTextureManager() { return &textureManager; }
 

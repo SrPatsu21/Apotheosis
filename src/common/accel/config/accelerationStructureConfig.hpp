@@ -5,7 +5,7 @@
 #include "common/accel/builders/BinnedSAHBuilder.hpp"
 
 #include "common/accel/nodes/BVHNode.hpp"
-#include "common/accel/layout/BVH8Node.hpp"
+#include "common/accel/nodes/BVH8Node.hpp"
 
 //*======================
 //* BLAS
