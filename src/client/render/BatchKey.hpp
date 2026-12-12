@@ -9,10 +9,7 @@
 struct BatchKey
 {
     std::shared_ptr<Mesh> mesh;
-    // TODO: Pointer into Mesh's SubMesh vector; it is only stable because
-    // SubMeshes are never modified after the batches are created. Use the submesh
-    // index instead.
-    const SubMesh* subMesh;
+    uint32_t subMeshIndex = 0;
     uint32_t material;
     GraphicsPipelineManager::PipelineFlags pipelineFlags;
 
@@ -33,7 +30,7 @@ struct BatchKeyHasher
 
         hash_combine(std::hash<GraphicsPipelineManager::PipelineFlags>()(key.pipelineFlags));
         hash_combine(std::hash<Mesh*>()(key.mesh.get()));
-        hash_combine(std::hash<const SubMesh*>()(key.subMesh));
+        hash_combine(std::hash<uint32_t>()(key.subMeshIndex));
         hash_combine(std::hash<uint32_t>()(key.material));
 
         return seed;
@@ -43,7 +40,7 @@ struct BatchKeyHasher
 inline bool BatchKey::operator==(
     const BatchKey& other
 ) const {
-    return material == other.material && subMesh == other.subMesh && mesh == other.mesh && pipelineFlags == other.pipelineFlags;
+    return material == other.material && subMeshIndex == other.subMeshIndex && mesh == other.mesh && pipelineFlags == other.pipelineFlags;
 }
 
 inline bool BatchKey::operator<(
@@ -58,5 +55,5 @@ inline bool BatchKey::operator<(
     if (mesh.get() != other.mesh.get())
         return mesh.get() < other.mesh.get();
 
-    return subMesh < other.subMesh;
+    return subMeshIndex < other.subMeshIndex;
 }

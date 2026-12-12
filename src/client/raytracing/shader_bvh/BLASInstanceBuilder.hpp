@@ -22,17 +22,19 @@ public:
     static void build(
         const std::vector<Vertex>& vertices,
         const std::vector<uint32_t>& indices,
-        const std::vector<SubMesh>& subMeshes,
+        const SubMesh& subMesh,
         std::vector<NodeType>& nodes,
         std::vector<BLASInstance>& instances
     );
 
 private:
 
+    // The whole BLAS belongs to a single submesh, so a primitive can never
+    // mix materials. The material itself lives in TLASInstance.
     static void buildPrimitives(
         const std::vector<Vertex>& vertices,
         const std::vector<uint32_t>& indices,
-        const std::vector<SubMesh>& subMeshes,
+        const SubMesh& subMesh,
         std::vector<PrimitiveRef>& primitives
     );
 

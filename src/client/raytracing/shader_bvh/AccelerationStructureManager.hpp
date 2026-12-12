@@ -8,11 +8,13 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
+#include <string>
 
 #include "common/accel/AS.hpp"
 #include "common/accel/nodes/BLASInstance.hpp"
 #include "common/accel/nodes/TLASInstance.hpp"
 #include "common/accel/PrimitiveRef.hpp"
+#include "common/assets/AssetIdentity.hpp"
 #include "TLASBuildInput.hpp"
 
 #include "BLASInstanceBuilder.hpp"
@@ -50,15 +52,11 @@ private:
 
     std::vector<std::shared_ptr<BLAS>> blasVector;
 
-    // TODO: Keyed by const Mesh*. Replace with a SubMeshKey (asset handle + submesh index).
-    // TODO: No capacity check against BLAS_NODE_CAPACITY / BLAS_INSTANCE_CAPACITY;
-    // overflowing writes past the end of the GPU buffer.
-    // TODO: createBLAS allocates the shared_ptr before checking blasMap.
     // TODO: uploadTLAS runs every frame into a single buffer; confirm that
     // BufferManager::uploadBuffer is synchronous with frames in flight.
     std::unordered_map<
-        const Mesh*,
-        std::shared_ptr<BLAS>
+        SubMeshKey, std::shared_ptr<BLAS>,
+        SubMeshKeyHasher
     > blasMap;
 
     TLAS tlas;
@@ -74,12 +72,6 @@ private:
     uint32_t blasNodeCount = 0;
     uint32_t blasInstanceCount = 0;
 
-    // TODO: Keyed by const Mesh*. Replace with a SubMeshKey (asset handle + submesh index).
-    // TODO: No capacity check against BLAS_NODE_CAPACITY / BLAS_INSTANCE_CAPACITY;
-    // overflowing writes past the end of the GPU buffer.
-    // TODO: createBLAS allocates the shared_ptr before checking blasMap.
-    // TODO: uploadTLAS runs every frame into a single buffer; confirm that
-    // BufferManager::uploadBuffer is synchronous with frames in flight.
     void uploadBLAS();
     void uploadTLAS();
 
@@ -100,18 +92,20 @@ public:
     ) = delete;
 
     std::shared_ptr<BLAS> getBLAS(
-        const Mesh* mesh
+        const SubMeshKey& key
+    ) const;
+
+    // Creates one BLAS per submesh (skipping the ones that already exist) and
+    // uploads all new ones in a single pass.
+    void createBLASes(
+        AssetHandle asset,
+        const std::vector<Vertex>& vertices,
+        const std::vector<uint32_t>& indices,
+        const std::vector<SubMesh>& subMeshes
     );
 
     void recreateTLAS(
         const std::vector<TLASBuildInput>& inputs
-    );
-
-    std::shared_ptr<BLAS> createBLAS(
-        const Mesh* mesh,
-        const std::vector<Vertex>& vertices,
-        const std::vector<uint32_t>& indices,
-        const std::vector<SubMesh>& subMeshes
     );
 
     // get
@@ -303,20 +297,14 @@ template<
     typename TLBuilderType,
     typename BLBuilderType
 >
-std::shared_ptr<
-    typename AccelerationStructureManager<
-        TLBuilderType,
-        BLBuilderType
-    >::BLAS
->
-AccelerationStructureManager<
+auto AccelerationStructureManager<
     TLBuilderType,
     BLBuilderType
 >::getBLAS(
-    const Mesh* mesh
-)
+    const SubMeshKey& key
+) const -> std::shared_ptr<BLAS>
 {
-    auto it = blasMap.find(mesh);
+    auto it = blasMap.find(key);
 
     if (it == blasMap.end())
         return nullptr;
@@ -324,55 +312,64 @@ AccelerationStructureManager<
     return it->second;
 }
 
+// =========================================================
+// createBLASes
+// =========================================================
+
 template<
     typename TLBuilderType,
     typename BLBuilderType
->
-std::shared_ptr<
-    typename AccelerationStructureManager<
-        TLBuilderType,
-        BLBuilderType
-    >::BLAS
->
-AccelerationStructureManager<
+> void AccelerationStructureManager<
     TLBuilderType,
     BLBuilderType
->::createBLAS(
-    const Mesh* mesh,
+>::createBLASes(
+    AssetHandle asset,
     const std::vector<Vertex>& vertices,
     const std::vector<uint32_t>& indices,
     const std::vector<SubMesh>& subMeshes
 )
 {
-    std::shared_ptr<BLAS> blas = std::make_shared<BLAS>();
+    for (uint32_t i = 0; i < static_cast<uint32_t>(subMeshes.size()); ++i)
     {
-        auto it = blasMap.find(mesh);
+        const SubMeshKey key{ asset, i };
 
-        if (it != blasMap.end())
-            return it->second;
+        if (blasMap.find(key) != blasMap.end())
+            continue;
+
+        // An empty submesh has no triangles to trace, so it gets no BLAS.
+        // It can still be batched and drawn (a draw with indexCount 0 is a no-op).
+        if (subMeshes[i].indexCount < 3)
+            continue;
+
+        auto blas = std::make_shared<BLAS>();
 
         BLASInstanceBuilder::build(
             vertices,
             indices,
-            subMeshes,
+            subMeshes[i],
             blas->nodes,
             blas->instances
         );
 
         if (blas->nodes.empty())
-            throw std::runtime_error("AccelerationStructureManager: BLAS contains no nodes");
+        {
+            throw std::runtime_error(
+                "AccelerationStructureManager: BLAS of submesh " +
+                std::to_string(i) + " contains no nodes"
+            );
+        }
 
         blas->index = static_cast<uint32_t>(blasVector.size());
 
         blasVector.emplace_back(
             blas
         );
-
         blasMap.emplace(
-            mesh,
-            blas
+            key,
+            std::move(blas)
         );
     }
+
     {
         uploadBLAS();
     }
@@ -380,8 +377,6 @@ AccelerationStructureManager<
     // printBLAS(
     //     *blas.get()
     // );
-
-    return blas;
 }
 
 // =========================================================
@@ -490,6 +485,13 @@ AccelerationStructureManager<
         blas.instanceOffset = instanceOffset;
         blas.instanceCount = static_cast<uint32_t>(blas.instances.size());
 
+        if (
+            nodeOffset + blas.nodeCount > BLAS_NODE_CAPACITY ||
+            instanceOffset + blas.instanceCount > BLAS_INSTANCE_CAPACITY
+        ) {
+            throw std::runtime_error("AccelerationStructureManager: BLAS buffer capacity exceeded");
+        }
+
         nodeOffset += blas.nodeCount;
         instanceOffset += blas.instanceCount;
 
@@ -552,6 +554,13 @@ AccelerationStructureManager<
     BLBuilderType
 >::uploadTLAS()
 {
+    if (
+        tlas.nodes.size() > TLAS_NODE_CAPACITY ||
+        tlas.instances.size() > TLAS_INSTANCE_CAPACITY
+    ) {
+        throw std::runtime_error("AccelerationStructureManager: TLAS buffer capacity exceeded");
+    }
+
     tlas.nodeCount = static_cast<uint32_t>(
             tlas.nodes.size()
         );

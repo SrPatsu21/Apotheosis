@@ -12,7 +12,7 @@
 void BLASInstanceBuilder::build(
     const std::vector<Vertex>& vertices,
     const std::vector<uint32_t>& indices,
-    const std::vector<SubMesh>& subMeshes,
+    const SubMesh& subMesh,
     std::vector<NodeType>& nodes,
     std::vector<BLASInstance>& instances
 )
@@ -25,7 +25,7 @@ void BLASInstanceBuilder::build(
     buildPrimitives(
         vertices,
         indices,
-        subMeshes,
+        subMesh,
         primitives
     );
 
@@ -51,73 +51,55 @@ void BLASInstanceBuilder::build(
 void BLASInstanceBuilder::buildPrimitives(
     const std::vector<Vertex>& vertices,
     const std::vector<uint32_t>& indices,
-    const std::vector<SubMesh>& subMeshes,
+    const SubMesh& subMesh,
     std::vector<PrimitiveRef>& primitives
 )
 {
     primitives.clear();
 
-    for (const SubMesh& subMesh : subMeshes)
+    // Indices are global and the shader ignores vertexOffset.
+    if (subMesh.vertexOffset != 0)
+        throw std::runtime_error("BLASInstanceBuilder: SubMesh.vertexOffset must be 0");
+
+    const uint32_t triangleCount = subMesh.indexCount / 3;
+
+    // The whole BLAS belongs to a single submesh, so every primitive
+    // inherits exactly one materialIndex.
+    for (
+        uint32_t triangleStart = 0;
+        triangleStart < triangleCount;
+        triangleStart += TRIANGLES_PER_PRIMITIVE
+    )
     {
-        const uint32_t triangleCount = subMesh.indexCount / 3;
+        const uint32_t trianglesInPrimitive =
+            std::min(
+                TRIANGLES_PER_PRIMITIVE,
+                triangleCount - triangleStart
+            );
 
-        if (triangleCount == 0)
-            continue;
+        AABB bounds;
+        bounds.reset();
 
-        /*
-         * Every primitive generated from this SubMesh inherits
-         * exactly one materialIndex from the SubMesh.
-         *
-         * A primitive is never allowed to cross the SubMesh boundary,
-         * therefore it can never contain triangles with different materials.
-         */
         for (
-            uint32_t triangleStart = 0;
-            triangleStart < triangleCount;
-            triangleStart += TRIANGLES_PER_PRIMITIVE
+            uint32_t triangle = 0;
+            triangle < trianglesInPrimitive;
+            ++triangle
         )
         {
-            const uint32_t trianglesInPrimitive =
-                std::min(
-                    TRIANGLES_PER_PRIMITIVE,
-                    triangleCount - triangleStart
-                );
+            const uint32_t indexOffset = 
+                subMesh.firstIndex + (triangleStart + triangle) * 3;
 
-            AABB bounds;
-
-            bounds.reset();
-
-            for (
-                uint32_t triangle = 0;
-                triangle < trianglesInPrimitive;
-                ++triangle
-            )
-            {
-                const uint32_t triangleIndex =
-                    triangleStart + triangle;
-
-                const uint32_t indexOffset =
-                    subMesh.firstIndex + triangleIndex * 3;
-                const uint32_t i0 = indices[indexOffset + 0];
-                const uint32_t i1 = indices[indexOffset + 1];
-                const uint32_t i2 = indices[indexOffset + 2];
-
-                bounds.expand(vertices[i0].pos);
-                bounds.expand(vertices[i1].pos);
-                bounds.expand(vertices[i2].pos);
-            }
-
-            PrimitiveRef primitive{};
-
-            primitive.bounds = bounds;
-            primitive.index = subMesh.firstIndex / 3 + triangleStart;
-            primitive.count = trianglesInPrimitive;
-            primitive.materialIndex = subMesh.materialIndex;
-
-            primitives.emplace_back(
-                primitive
-            );
+            bounds.expand(vertices[indices[indexOffset + 0]].pos);
+            bounds.expand(vertices[indices[indexOffset + 1]].pos);
+            bounds.expand(vertices[indices[indexOffset + 2]].pos);
         }
+
+        PrimitiveRef primitive{};
+        primitive.bounds = bounds;
+        primitive.index = subMesh.firstIndex / 3 + triangleStart;
+        primitive.count = trianglesInPrimitive;
+
+        primitives.emplace_back(primitive);
     }
 }
 
@@ -140,8 +122,6 @@ void BLASInstanceBuilder::buildInstances(
         BLASInstance instance{};
         instance.firstTriangle = primitive.index;
         instance.triangleCount = primitive.count;
-        instance.materialOffset = primitive.materialIndex;
-        instance.pad0 = 0;
 
         instances.emplace_back(
             instance

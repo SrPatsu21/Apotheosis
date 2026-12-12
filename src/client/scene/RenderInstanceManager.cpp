@@ -32,15 +32,22 @@ RenderInstanceRegistration* RenderInstanceManager::createRenderInstance(
 
     instance.renderInstanceRegistration = registration;
 
-    instance.blas = resourceManager->getAccelerationStructureManager()->getBLAS(mesh.get());
-
-    addInstance(
-        mesh,
-        &instance
-    );
+    try
+    {
+        addInstance(
+            mesh,
+            &instance
+        );
+    }
+    catch (...)
+    {
+        delete registration;
+        instances.pop_back();
+        throw;
+    }
 
     return registration;
-};
+}
 
 bool RenderInstanceManager::removeRenderInstance(
     RenderInstanceRegistration* registration
@@ -101,12 +108,11 @@ void RenderInstanceManager::addInstance(
                 break;
         }
 
-        BatchKey key = {
-            mesh,
-            &meshes[i],
-            meshes[i].materialIndex,
-            pipelineFlags
-        };
+        BatchKey key;
+        key.mesh = mesh;
+        key.subMeshIndex = static_cast<uint32_t>(i);
+        key.material = meshes[i].materialIndex;
+        key.pipelineFlags = pipelineFlags;
 
         auto it = batches_map.find(key);
 
@@ -117,6 +123,16 @@ void RenderInstanceManager::addInstance(
         else {
             auto batch = std::make_unique<RenderBatch>(key);
             auto* batchPtr = batch.get();
+
+            auto blas = resourceManager->getAccelerationStructureManager()->getBLAS(
+                SubMeshKey{ mesh->getAssetHandle(), key.subMeshIndex }
+            );
+
+            if (!blas && meshes[i].indexCount >= 3)
+                throw std::runtime_error("RenderInstanceManager: submesh has no BLAS");
+
+
+            batchPtr->setBLAS(std::move(blas));
 
             batches_map.emplace(key, std::move(batch));
 
@@ -259,6 +275,11 @@ inline AABB transformAABB(
 
     return result;
 }
+
+// TODO: Runs from rebuildSortedBatches() (when batches change) and again
+// every frame from Render::updateInstances(). Pick one.
+// TODO: `tlas = manager->getTLAS()` copies every node and instance vector on
+// each rebuild. Nothing reads this copy; remove the member or share it.
 void RenderInstanceManager::rebuildTLAS()
 {
     auto* accelerationStructureManager = resourceManager->getAccelerationStructureManager();
@@ -266,34 +287,34 @@ void RenderInstanceManager::rebuildTLAS()
     std::vector<TLASBuildInput> inputs;
     inputs.reserve(instances.size());
 
-    for (const auto& instance : instances)
+    for (RenderInstance& instance : instances)
     {
-        AS<DefaultBLASNode, BLASInstance>* blas = instance.getBLAS();
+        const glm::mat4& model = instance.getModelMatrix();
 
-        if (!blas)
-            continue;
+        // Shared by every submesh of this instance.
+        const glm::mat4 inverseModel = glm::inverse(model);
 
-        TLASBuildInput input{};
+        for (const BatchRegistration& registration : instance.getRegistrations())
+        {
+            const RenderBatch* batch = registration.renderBatch;
 
-        input.blas = blas;
+            if (!batch || !batch->getBLAS())
+                continue;
 
-        input.bounds =
-            transformAABB(
-                blas->getBounds(),
-                instance.getModelMatrix()
-            );
+            const Mesh& mesh = *batch->getKey().mesh;
 
-        input.inverseTransform =
-            glm::inverse(
-                instance.getModelMatrix()
-            );
+            TLASBuildInput input{};
+            input.blas = batch->getBLAS();
+            input.bounds = transformAABB(input.blas->getBounds(), model);
+            input.inverseTransform = inverseModel;
+            input.vertexAddress = mesh.getVertexDeviceAddress();
+            input.indexAddress = mesh.getIndexDeviceAddress();
+            input.materialIndex = batch->getKey().material;
+            input.submeshIndex = batch->getKey().subMeshIndex;
+            //TODO userId stays INVALID_USER_ID: the client has no entity ids yet.
 
-        input.vertexAddress = instance.registrations.back().renderBatch->getKey().mesh.get()->getVertexDeviceAddress();
-        input.indexAddress = instance.registrations.back().renderBatch->getKey().mesh.get()->getIndexDeviceAddress();
-
-        inputs.emplace_back(
-            input
-        );
+            inputs.emplace_back(input);
+        }
     }
 
     accelerationStructureManager->recreateTLAS(
@@ -313,8 +334,8 @@ void RenderInstanceManager::findBatchKey(
 )
 {
     key.mesh = resourceManager->getMesh(meshPath);
-    key.subMesh = &key.mesh->getSubMeshes()[subMeshIndex];
-    key.material = key.subMesh->materialIndex;
+    key.subMeshIndex = subMeshIndex;
+    key.material = key.mesh->getSubMeshes()[subMeshIndex].materialIndex;
     key.pipelineFlags =
         GraphicsPipelineManager::PIPE_TOPO_TRIANGLES |
         GraphicsPipelineManager::PIPE_CULL_NONE |
@@ -330,8 +351,8 @@ BatchKey RenderInstanceManager::findBatchKey(
 {
     BatchKey key;
     key.mesh = resourceManager->getMesh(meshPath);
-    key.subMesh = &key.mesh->getSubMeshes()[subMeshIndex];
-    key.material = key.subMesh->materialIndex;
+    key.subMeshIndex = subMeshIndex;
+    key.material = key.mesh->getSubMeshes()[subMeshIndex].materialIndex;
     key.pipelineFlags =
         GraphicsPipelineManager::PIPE_TOPO_TRIANGLES |
         GraphicsPipelineManager::PIPE_CULL_NONE |

@@ -4,7 +4,6 @@
 #include "BatchRegistration.hpp"
 #include "common/accel/config/accelerationStructureConfig.hpp"
 #include "common/accel/AS.hpp"
-#include "common/accel/nodes/BLASInstance.hpp"
 #include "RenderInstanceRegistration.hpp"
 
 #define GLM_ENABLE_EXPERIMENTAL
@@ -30,13 +29,8 @@ private:
     std::vector<BatchRegistration> registrations; //12
 public:
     RenderInstanceRegistration* renderInstanceRegistration; //8
-private:
-    std::shared_ptr<AS<DefaultBLASNode, BLASInstance>> blas; //8
 
 public:
-    // bool dirtyTransform = true; // 1
-
-    //144 bytes -> 152
 
     RenderInstance(
         const glm::vec3& position = glm::vec3(0.0f),
@@ -65,10 +59,6 @@ private:
     void clearRegistrations();
 
 public:
-    AS<DefaultBLASNode, BLASInstance>* getBLAS() const
-    {
-        return blas.get();
-    }
 
     const glm::mat4& getModelMatrix() const
     {

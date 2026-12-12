@@ -41,8 +41,6 @@ public:
 
     // TODO: Two-phase initialization. Pass final SubMeshes to the constructor and
     // remove this setter.
-    // TODO: Mesh does not know the BLAS of each of its submeshes. Batches need it
-    // to build the TLAS (one entry per instance and submesh).
     void setSubMeshes(
         const std::vector<SubMesh>& subMeshes
     )

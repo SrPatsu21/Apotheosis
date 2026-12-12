@@ -44,15 +44,17 @@ struct TLASInstance
     uint nodeOffset;
     uint nodeCount;
     uint instanceOffset;
+
+    uint materialIndex;
+    uint submeshIndex;
+    uint userId;
+    uint pad0;
 };
 
 struct BLASInstance
 {
     uint firstTriangle;
     uint triangleCount;
-
-    uint materialOffset;
-    uint pad0;
 };
 
 struct RayHit
@@ -287,7 +289,7 @@ bool intersectBLASLeafEntry(
             float hitW = 1.0 - hitU - hitV;
 
             closestHit.distance      = hitDistance;
-            closestHit.materialIndex = instance.materialOffset;
+            closestHit.materialIndex = tlasInstance.materialIndex;
             closestHit.uv            = uv0 * hitW + uv1 * hitU + uv2 * hitV;
 
             foundHit = true;

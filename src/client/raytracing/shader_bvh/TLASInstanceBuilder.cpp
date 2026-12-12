@@ -93,6 +93,10 @@ void TLASInstanceBuilder::createInstances(
         instance.indexAddress = input.indexAddress;
         instance.blasIndex = blasIndices[inputIndex];
 
+        instance.materialIndex = input.materialIndex;
+        instance.submeshIndex = input.submeshIndex;
+        instance.userId = input.userId;
+
         instance.nodeOffset = 0;
         instance.nodeCount = 0;
         instance.instanceOffset = 0;

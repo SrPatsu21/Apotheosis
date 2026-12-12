@@ -39,11 +39,6 @@ private:
     // reset its offsets and counters on clear.
     std::unordered_map<AssetHandle, std::weak_ptr<Mesh>> meshes;
 
-    static void buildPrimitiveRefs(
-        const Mesh& mesh,
-        std::vector<PrimitiveRef>& primitives
-    );
-
 public:
 
     ResourceManager(
@@ -60,8 +55,6 @@ public:
 
     // TODO: getMesh does too much (import, GPU upload, materials, material index
     // remapping, BLAS creation). Split it into stages.
-    // TODO: BLAS is created per Mesh. It must be created per SubMesh, keyed by
-    // (asset, submesh index).
     // TODO: The Mesh is created before its SubMeshes get their final material
     // indices (two-phase init through setSubMeshes). Remap before constructing it.
     std::shared_ptr<Mesh> getMesh(const std::string& assetId);

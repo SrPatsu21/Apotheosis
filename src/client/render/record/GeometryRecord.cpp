@@ -29,7 +29,8 @@ void GeometryRecord::record(
         const BatchKey& key = batch.getKey();
 
         const std::shared_ptr<Mesh>& mesh = key.mesh;
-        const SubMesh* subMesh = key.subMesh;
+        const uint32_t subMeshIndex = key.subMeshIndex;
+        const SubMesh& subMesh = mesh->getSubMeshes()[subMeshIndex];
         const uint32_t materialIndex = key.material;
         const auto pipelineFlags = key.pipelineFlags | GraphicsPipelineManager::PIPE_GEOMETRY;
 
@@ -112,10 +113,10 @@ void GeometryRecord::record(
 
         vkCmdDrawIndexed(
             cmd,
-            subMesh->indexCount,
+            subMesh.indexCount,
             instanceCount,
-            subMesh->firstIndex,
-            subMesh->vertexOffset,
+            subMesh.firstIndex,
+            subMesh.vertexOffset,
             currentOffset
         );
 

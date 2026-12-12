@@ -12,26 +12,23 @@ struct AS
 {
     std::vector<NodeType> nodes;
     std::vector<InstanceType> instances;
-    uint32_t index;
+    uint32_t index = 0;
 
     // GPU
-    uint32_t nodeOffset;
-    uint32_t nodeCount;
+    uint32_t nodeOffset = 0;
+    uint32_t nodeCount = 0;
+    uint32_t instanceOffset = 0;
+    uint32_t instanceCount = 0;
 
-    uint32_t instanceOffset;
-    uint32_t instanceCount;
-
-    const AABB& getBounds() const
+    AABB getBounds() const
     {
-        static AABB bounds;
-
+        AABB bounds;
         bounds.reset();
 
         if (nodes.empty())
             return bounds;
 
-        const auto& root =
-            nodes[0];
+        const auto& root = nodes[0];
 
         uint32_t childCount;
         #ifdef USE_BLAS_BVH8
@@ -40,15 +37,14 @@ struct AS
         childCount = 2;
         #endif
 
+        // Returned by value: the previous static AABB was shared by every call.
+        // TODO: USE_BLAS_BVH8 is only correct for BLAS; TLAS has its own width macro.
         for (uint32_t i = 0u; i < childCount; ++i)
-        {
-            bounds.expand(
-                root.childBounds[i]
-            );
-        }
+            bounds.expand(root.childBounds[i]);
 
         return bounds;
     }
+
     bool empty() const { return nodes.empty(); }
     void clear()
     {

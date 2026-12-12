@@ -11,6 +11,7 @@ private:
     BatchKey batchKey;
     std::vector<InstanceData> instancesData;
     std::vector<BatchRegistration*> batchRegistrations;
+    std::shared_ptr<AS<DefaultBLASNode, BLASInstance>> blas;
 public:
     explicit RenderBatch(
         BatchKey batchKey
@@ -35,8 +36,11 @@ public:
 
     bool empty();
 
+    void setBLAS(std::shared_ptr<AS<DefaultBLASNode, BLASInstance>> blas) { this->blas = std::move(blas); }
+
     const BatchKey& getKey() const { return batchKey; }
     std::vector<BatchRegistration*> getRenderInstance() const{ return batchRegistrations; }
     const std::vector<InstanceData>& getInstancesData() const { return instancesData; }
     InstanceData& getInstanceData(size_t index) { return instancesData[index]; }
+    AS<DefaultBLASNode, BLASInstance>* getBLAS() const { return blas.get(); }
 };

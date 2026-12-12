@@ -107,11 +107,11 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
 
     mesh->setSubMeshes(importData.subMeshes);
 
-    accelerationStructureManager->createBLAS(
-        mesh.get(),
+    accelerationStructureManager->createBLASes(
+        asset,
         importData.vertices,
         importData.indices,
-        mesh.get()->getSubMeshes()
+        mesh->getSubMeshes()
     );
     meshes[asset] = mesh;
 

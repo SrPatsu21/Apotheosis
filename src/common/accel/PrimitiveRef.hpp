@@ -7,9 +7,9 @@ struct PrimitiveRef
 {
     AABB bounds;
 
-    uint32_t index;
-    uint32_t count;
-    uint32_t materialIndex;
+
+    uint32_t index; // first triangle (BLAS) or input index (TLAS)
+    uint32_t count; // triangle count (BLAS) or 1 (TLAS)
 
     const AABB& getBounds() const
     {
