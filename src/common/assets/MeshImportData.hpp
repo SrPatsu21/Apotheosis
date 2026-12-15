@@ -3,7 +3,7 @@
 #include <vector>
 #include <string>
 
-#include "Vertex.hpp"
+#include "../geometry/Vertex.hpp"
 #include "common/geometry/SubMesh.hpp"
 
 #include <glm/vec4.hpp>

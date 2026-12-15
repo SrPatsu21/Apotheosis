@@ -348,7 +348,8 @@ template<
             indices,
             subMeshes[i],
             blas->nodes,
-            blas->instances
+            blas->instances,
+            blas->bounds
         );
 
         if (blas->nodes.empty())

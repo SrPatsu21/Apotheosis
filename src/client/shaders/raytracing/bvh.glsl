@@ -2,12 +2,18 @@
 #define BVH_GLSL
 
 // Requires GL_EXT_buffer_reference and GL_EXT_buffer_reference_uvec2
-// to be enabled by the including shader.
-// Define USE_BLAS_BVH8 / USE_TLAS_BVH8 at compile time (-D) to select BVH8.
 
 // =========================================================
 // Types
 // =========================================================
+
+#ifndef BLAS_BVH_WIDTH
+#error "BLAS_BVH_WIDTH must be defined"
+#endif
+
+#ifndef TLAS_BVH_WIDTH
+#error "TLAS_BVH_WIDTH must be defined"
+#endif
 
 struct AABB
 {
@@ -15,22 +21,20 @@ struct AABB
     vec4 boundsMax;
 };
 
-struct BVHNode
+struct BLASNode
 {
-    AABB childBounds[2];
-    uint children[2];
+    AABB childBounds[BLAS_BVH_WIDTH];
+    uint children[BLAS_BVH_WIDTH];
     uint leaf;
-    uint pad0;
+    uint childCount;
 };
 
-struct BVH8Node
+struct TLASNode
 {
-    AABB childBounds[8];
-    uint children[8];
-    uint childCount;
+    AABB childBounds[TLAS_BVH_WIDTH];
+    uint children[TLAS_BVH_WIDTH];
     uint leaf;
-    uint pad0;
-    uint pad1;
+    uint childCount;
 };
 
 struct TLASInstance
@@ -70,6 +74,7 @@ struct RayHit
 
 // Vertex layout in memory: 12 floats per vertex
 // pos(3) + normal(3) + tangent(4) + texCoord(2)
+
 layout(buffer_reference, std430)
 readonly buffer VertexBuffer
 {
@@ -107,19 +112,11 @@ vec2 loadVertexTexCoord(VertexBuffer vertices, uint vertexIndex)
 // Acceleration structure buffers (set 0)
 // =========================================================
 
-#if defined(USE_BLAS_BVH8)
 layout(set = 0, binding = 1, std430)
 readonly buffer BLASNodeBuffer
 {
-    BVH8Node blasNodes[];
+    BLASNode blasNodes[];
 };
-#else
-layout(set = 0, binding = 1, std430)
-readonly buffer BLASNodeBuffer
-{
-    BVHNode blasNodes[];
-};
-#endif
 
 layout(set = 0, binding = 2, std430)
 readonly buffer BLASInstanceBuffer
@@ -127,19 +124,11 @@ readonly buffer BLASInstanceBuffer
     BLASInstance blasInstances[];
 };
 
-#if defined(USE_TLAS_BVH8)
 layout(set = 0, binding = 3, std430)
 readonly buffer TLASNodeBuffer
 {
-    BVH8Node tlasNodes[];
+    TLASNode tlasNodes[];
 };
-#else
-layout(set = 0, binding = 3, std430)
-readonly buffer TLASNodeBuffer
-{
-    BVHNode tlasNodes[];
-};
-#endif
 
 layout(set = 0, binding = 4, std430)
 readonly buffer TLASInstanceBuffer
@@ -229,20 +218,7 @@ bool intersectTriangle(
 // Traversal
 // =========================================================
 
-const uint BVH_STACK_SIZE = 128u;
-
-// Number of children actually used by a node.
-#if defined(USE_BLAS_BVH8)
-    #define BLAS_CHILD_COUNT(node) ((node).childCount)
-#else
-    #define BLAS_CHILD_COUNT(node) 2u
-#endif
-
-#if defined(USE_TLAS_BVH8)
-    #define TLAS_CHILD_COUNT(node) ((node).childCount)
-#else
-    #define TLAS_CHILD_COUNT(node) 2u
-#endif
+const uint BVH_STACK_SIZE = 256u;
 
 // Tests every triangle of one BLAS leaf entry and updates closestHit.
 bool intersectBLASLeafEntry(
@@ -322,6 +298,9 @@ bool traceBLAS(
 
     stack[stackSize++] = 0u;
 
+    VertexBuffer vertices = VertexBuffer(tlasInstance.vertexAddress);
+    IndexBuffer indices = IndexBuffer(tlasInstance.indexAddress);
+
     while (stackSize > 0u)
     {
         uint localNodeIndex = stack[--stackSize];
@@ -329,26 +308,21 @@ bool traceBLAS(
         if (localNodeIndex >= tlasInstance.nodeCount)
             continue;
 
-#if defined(USE_BLAS_BVH8)
-        BVH8Node node = blasNodes[tlasInstance.nodeOffset + localNodeIndex];
-#else
-        BVHNode node = blasNodes[tlasInstance.nodeOffset + localNodeIndex];
-#endif
+        const uint nodeIndex =
+            tlasInstance.nodeOffset + localNodeIndex;
 
-        const uint childCount = BLAS_CHILD_COUNT(node);
+        const uint childCount =
+            blasNodes[nodeIndex].childCount;
 
         // Leaf
-        if (node.leaf != 0u)
+        if (blasNodes[nodeIndex].leaf != 0u)
         {
-            VertexBuffer vertices = VertexBuffer(tlasInstance.vertexAddress);
-            IndexBuffer indices   = IndexBuffer(tlasInstance.indexAddress);
-
             for (uint child = 0u; child < childCount; ++child)
             {
                 if (!intersectAABB(
                         origin, direction,
-                        node.childBounds[child].boundsMin.xyz,
-                        node.childBounds[child].boundsMax.xyz,
+                        blasNodes[nodeIndex].childBounds[child].boundsMin.xyz,
+                        blasNodes[nodeIndex].childBounds[child].boundsMax.xyz,
                         closestHit.distance))
                 {
                     continue;
@@ -356,7 +330,7 @@ bool traceBLAS(
 
                 if (intersectBLASLeafEntry(
                         tlasInstance, vertices, indices,
-                        node.children[child],
+                        blasNodes[nodeIndex].children[child],
                         origin, direction, closestHit))
                 {
                     foundHit = true;
@@ -371,8 +345,8 @@ bool traceBLAS(
         {
             if (!intersectAABB(
                     origin, direction,
-                    node.childBounds[child].boundsMin.xyz,
-                    node.childBounds[child].boundsMax.xyz,
+                    blasNodes[nodeIndex].childBounds[child].boundsMin.xyz,
+                    blasNodes[nodeIndex].childBounds[child].boundsMax.xyz,
                     closestHit.distance))
             {
                 continue;
@@ -381,7 +355,7 @@ bool traceBLAS(
             if (stackSize >= BVH_STACK_SIZE)
                 break;
 
-            stack[stackSize++] = node.children[child];
+            stack[stackSize++] = blasNodes[nodeIndex].children[child];
         }
     }
 
@@ -453,30 +427,24 @@ bool traceTLAS(
     {
         uint nodeIndex = stack[--stackSize];
 
-#if defined(USE_TLAS_BVH8)
-        BVH8Node node = tlasNodes[nodeIndex];
-#else
-        BVHNode node = tlasNodes[nodeIndex];
-#endif
-
-        const uint childCount = TLAS_CHILD_COUNT(node);
+        const uint childCount = tlasNodes[nodeIndex].childCount;
 
         // Leaf
-        if (node.leaf != 0u)
+        if (tlasNodes[nodeIndex].leaf != 0u)
         {
             for (uint child = 0u; child < childCount; ++child)
             {
                 if (!intersectAABB(
                         origin, direction,
-                        node.childBounds[child].boundsMin.xyz,
-                        node.childBounds[child].boundsMax.xyz,
+                        tlasNodes[nodeIndex].childBounds[child].boundsMin.xyz,
+                        tlasNodes[nodeIndex].childBounds[child].boundsMax.xyz,
                         closestHit.distance))
                 {
                     continue;
                 }
 
                 if (intersectTLASInstance(
-                        node.children[child],
+                        tlasNodes[nodeIndex].children[child],
                         origin, direction, closestHit))
                 {
                     foundHit = true;
@@ -491,8 +459,8 @@ bool traceTLAS(
         {
             if (!intersectAABB(
                     origin, direction,
-                    node.childBounds[child].boundsMin.xyz,
-                    node.childBounds[child].boundsMax.xyz,
+                    tlasNodes[nodeIndex].childBounds[child].boundsMin.xyz,
+                    tlasNodes[nodeIndex].childBounds[child].boundsMax.xyz,
                     closestHit.distance))
             {
                 continue;
@@ -501,7 +469,7 @@ bool traceTLAS(
             if (stackSize >= BVH_STACK_SIZE)
                 break;
 
-            stack[stackSize++] = node.children[child];
+            stack[stackSize++] = tlasNodes[nodeIndex].children[child];
         }
     }
 

@@ -8,15 +8,18 @@
 #include "common/accel/nodes/BLASInstance.hpp"
 #include "common/accel/PrimitiveRef.hpp"
 #include "common/accel/builders/BVHBuilder.hpp"
+#include "common/accel/BVHUtils.hpp"
 
 void BLASInstanceBuilder::build(
     const std::vector<Vertex>& vertices,
     const std::vector<uint32_t>& indices,
     const SubMesh& subMesh,
     std::vector<NodeType>& nodes,
-    std::vector<BLASInstance>& instances
+    std::vector<BLASInstance>& instances,
+    AABB& bounds
 )
 {
+    bounds.reset();
     nodes.clear();
     instances.clear();
 
@@ -34,6 +37,12 @@ void BLASInstanceBuilder::build(
         primitives.clear();
         return;
     }
+
+    bounds = BVHUtils::computeBounds(
+        primitives,
+        0,
+        static_cast<uint32_t>(primitives.size())
+    );
 
     BuilderType::build(
         nodes,

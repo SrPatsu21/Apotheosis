@@ -5,7 +5,7 @@
 #include <string>
 
 #include "mesh/Mesh.hpp"
-#include "AssimpModelLoader.hpp"
+#include "../../common/assets/AssimpModelLoader.hpp"
 
 #include "material/MaterialManager.hpp"
 

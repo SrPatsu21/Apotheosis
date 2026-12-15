@@ -13,6 +13,9 @@ class BLASInstanceBuilder
 {
 public:
 
+    // TODO: Triangles per primitive (and so the effective leaf size) is a constant
+    // here, but the right value depends on the case. Replace it with an algorithm
+    // that decides it per mesh. See MAX_LEAF_PRIMITIVES in BVHBuilder.
     static constexpr uint32_t TRIANGLES_PER_PRIMITIVE = 4;
 
     using NodeType = DefaultBLASNode;
@@ -24,7 +27,8 @@ public:
         const std::vector<uint32_t>& indices,
         const SubMesh& subMesh,
         std::vector<NodeType>& nodes,
-        std::vector<BLASInstance>& instances
+        std::vector<BLASInstance>& instances,
+        AABB& bounds
     );
 
 private:

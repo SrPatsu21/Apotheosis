@@ -45,8 +45,13 @@ add_custom_target(Mods)
 # Mod SDK targets
 # ------------------------------------------------------------
 # Everything a mod needs to compile against the game. Flags that affect the
-# ABI (C++ standard, -static-libstdc++, NDEBUG, BVH_WIDTH, ...) are inherited
-# from the main project, because mods are built in the same CMake project.
+# ABI (C++ standard, -static-libstdc++, NDEBUG, ...) are inherited from the
+# main project, because mods are built in the same CMake project.
+#
+# The BVH width and split policy also change the layout and behavior of the
+# acceleration structures, so each side gets the same values as its game
+# executable (the CLIENT_* values for the client, the SERVER_* ones for the
+# server).
 
 # Common side: no Vulkan, no windowing. Common mod code must compile with this
 # alone, because the server build has nothing else.
@@ -64,6 +69,10 @@ if(BUILD_SERVER)
     )
     target_compile_definitions(game_mod_sdk_server INTERFACE
         GAME_MOD_SERVER=1
+        BLAS_BVH_WIDTH=${SERVER_BLAS_BVH_WIDTH}
+        TLAS_BVH_WIDTH=${SERVER_TLAS_BVH_WIDTH}
+        BLAS_BVH_SPLIT=BVH_SPLIT_${SERVER_BLAS_BVH_SPLIT}
+        TLAS_BVH_SPLIT=BVH_SPLIT_${SERVER_TLAS_BVH_SPLIT}
     )
 endif()
 
@@ -76,6 +85,10 @@ if(BUILD_CLIENT)
     target_compile_definitions(game_mod_sdk_client INTERFACE
         GAME_MOD_CLIENT=1
         VK_PROTOTYPES
+        BLAS_BVH_WIDTH=${CLIENT_BLAS_BVH_WIDTH}
+        TLAS_BVH_WIDTH=${CLIENT_TLAS_BVH_WIDTH}
+        BLAS_BVH_SPLIT=BVH_SPLIT_${CLIENT_BLAS_BVH_SPLIT}
+        TLAS_BVH_SPLIT=BVH_SPLIT_${CLIENT_TLAS_BVH_SPLIT}
     )
 
     # Same Vulkan setup as the client executable. If a client header needs more
