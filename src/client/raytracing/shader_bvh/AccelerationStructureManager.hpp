@@ -13,13 +13,14 @@
 #include "common/accel/AS.hpp"
 #include "common/accel/nodes/BLASInstance.hpp"
 #include "common/accel/nodes/TLASInstance.hpp"
-#include "common/accel/PrimitiveRef.hpp"
 #include "common/assets/AssetIdentity.hpp"
-#include "TLASBuildInput.hpp"
 
-#include "BLASInstanceBuilder.hpp"
-#include "TLASInstanceBuilder.hpp"
+#include "common/accel/blas/BLASInstanceBuilder.hpp"
+#include "common/accel/tlas/TLASBuildInput.hpp"
+#include "common/accel/tlas/TLASInstanceBuilder.hpp"
 
+#include "BLASGpuInfo.hpp"
+#include "TLASInstanceGPU.hpp"
 #include "AccelerationStructureGPU.hpp"
 
 #include "../../resources/mesh/Mesh.hpp"
@@ -37,6 +38,7 @@ public:
 
     BufferManager* bufferManager;
 
+    //TODO make an algoritm to calculate the capacity needed
     static constexpr uint32_t BLAS_NODE_CAPACITY = 1000000;
     static constexpr uint32_t BLAS_INSTANCE_CAPACITY = 500000;
     static constexpr uint32_t TLAS_NODE_CAPACITY = 100000;
@@ -50,10 +52,16 @@ public:
 
 private:
 
-    std::vector<std::shared_ptr<BLAS>> blasVector;
+    // A BLAS (shared with the rest of the client) and where it lives on the
+    // GPU. One vector keeps the two together; AS::index is the position here.
+    struct BLASEntry
+    {
+        std::shared_ptr<BLAS> blas;
+        BLASGpuInfo gpu;
+    };
 
-    // TODO: uploadTLAS runs every frame into a single buffer; confirm that
-    // BufferManager::uploadBuffer is synchronous with frames in flight.
+    std::vector<BLASEntry> blases;
+
     std::unordered_map<
         SubMeshKey, std::shared_ptr<BLAS>,
         SubMeshKeyHasher
@@ -73,7 +81,12 @@ private:
     uint32_t blasInstanceCount = 0;
 
     void uploadBLAS();
-    void uploadTLAS();
+
+    // TODO: uploadTLAS runs every frame into a single buffer; confirm that
+    // BufferManager::uploadBuffer is synchronous with frames in flight.
+    void uploadTLAS(
+        const std::vector<TLASInstanceGPU>& gpuInstances
+    );
 
 public:
 
@@ -96,9 +109,12 @@ public:
     ) const;
 
     // Creates one BLAS per submesh (skipping the ones that already exist) and
-    // uploads all new ones in a single pass.
+    // uploads all new ones in a single pass. The addresses are those of the
+    // mesh's vertex and index buffers; the material comes from each submesh.
     void createBLASes(
         AssetHandle asset,
+        uint64_t vertexAddress,
+        uint64_t indexAddress,
         const std::vector<Vertex>& vertices,
         const std::vector<uint32_t>& indices,
         const std::vector<SubMesh>& subMeshes
@@ -235,7 +251,7 @@ AccelerationStructureManager<
     // =====================================================
 
     bufferManager->createBuffer(
-        static_cast<VkDeviceSize>(TLAS_INSTANCE_CAPACITY) * sizeof(TLASInstance),
+        static_cast<VkDeviceSize>(TLAS_INSTANCE_CAPACITY) * sizeof(TLASInstanceGPU),
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
         tlasInstanceGPU->buffer
     );
@@ -319,11 +335,14 @@ auto AccelerationStructureManager<
 template<
     typename TLBuilderType,
     typename BLBuilderType
-> void AccelerationStructureManager<
+>
+void AccelerationStructureManager<
     TLBuilderType,
     BLBuilderType
 >::createBLASes(
     AssetHandle asset,
+    uint64_t vertexAddress,
+    uint64_t indexAddress,
     const std::vector<Vertex>& vertices,
     const std::vector<uint32_t>& indices,
     const std::vector<SubMesh>& subMeshes
@@ -343,7 +362,7 @@ template<
 
         auto blas = std::make_shared<BLAS>();
 
-        BLASInstanceBuilder::build(
+        BLASInstanceBuilder<BLBuilderType>::build(
             vertices,
             indices,
             subMeshes[i],
@@ -360,24 +379,19 @@ template<
             );
         }
 
-        blas->index = static_cast<uint32_t>(blasVector.size());
+        blas->index = static_cast<uint32_t>(blases.size());
 
-        blasVector.emplace_back(
-            blas
-        );
-        blasMap.emplace(
-            key,
-            std::move(blas)
-        );
+        BLASEntry entry;
+        entry.blas = blas;
+        entry.gpu.vertexAddress = vertexAddress;
+        entry.gpu.indexAddress = indexAddress;
+        entry.gpu.materialIndex = subMeshes[i].materialIndex;
+
+        blases.emplace_back(std::move(entry));
+        blasMap.emplace(key, std::move(blas));
     }
 
-    {
-        uploadBLAS();
-    }
-
-    // printBLAS(
-    //     *blas.get()
-    // );
+    uploadBLAS();
 }
 
 // =========================================================
@@ -396,59 +410,57 @@ AccelerationStructureManager<
     const std::vector<TLASBuildInput>& inputs
 )
 {
+    tlas.clear();
+
+    if (inputs.empty())
     {
-        tlas.nodes.clear();
-        tlas.instances.clear();
+        std::cout
+            << "No instances to build TLAS"
+            << std::endl;
 
-        if (inputs.empty())
-        {
-            std::cout
-                << "No instances to build TLAS"
-                << std::endl;
-
-            return;
-        }
-
-        std::vector<uint32_t> blasIndices;
-
-        blasIndices.reserve(
-            inputs.size()
-        );
-
-        for (const TLASBuildInput& input : inputs)
-        {
-            if (!input.blas)
-                throw std::runtime_error("TLAS input contains null BLAS");
-
-            blasIndices.emplace_back(
-                input.blas->index
-            );
-        }
-
-        std::vector<PrimitiveRef> primitives;
-
-        TLASInstanceBuilder::build(
-            inputs,
-            blasIndices,
-            primitives,
-            tlas.nodes,
-            tlas.instances
-        );
-
-        for (TLASInstance& instance : tlas.instances)
-        {
-            if (instance.blasIndex >= blasVector.size())
-                throw std::runtime_error("TLAS instance contains invalid BLAS index");
-
-            const BLAS& blas = *blasVector[instance.blasIndex];
-            instance.nodeOffset = blas.nodeOffset;
-            instance.nodeCount = blas.nodeCount;
-            instance.instanceOffset = blas.instanceOffset;
-        }
+        return;
     }
+
+    #ifndef NDEBUG
+    for (const TLASBuildInput& input : inputs)
     {
-        uploadTLAS();
+        if (input.blasIndex >= blases.size())
+            throw std::runtime_error("TLAS input contains invalid BLAS index");
     }
+    #endif
+
+    // Shared part: the tree and the instances (what the server builds too).
+    TLASInstanceBuilder<TLBuilderType>::build(
+        inputs,
+        tlas.nodes,
+        tlas.instances
+    );
+
+    // GPU part: each instance plus what is known about its BLAS.
+    std::vector<TLASInstanceGPU> gpuInstances;
+    gpuInstances.reserve(tlas.instances.size());
+
+    for (const TLASInstance& instance : tlas.instances)
+    {
+        const BLASGpuInfo& gpu = blases[instance.blasIndex].gpu;
+
+        TLASInstanceGPU out{};
+        out.inverseTransform = instance.inverseTransform;
+        out.vertexAddress = gpu.vertexAddress;
+        out.indexAddress = gpu.indexAddress;
+        out.blasIndex = instance.blasIndex;
+        out.nodeOffset = gpu.nodeOffset;
+        out.nodeCount = gpu.nodeCount;
+        out.instanceOffset = gpu.instanceOffset;
+        out.materialIndex = gpu.materialIndex;
+        out.submeshIndex = instance.submeshIndex;
+        out.userId = instance.userId;
+        out.pad0 = 0;
+
+        gpuInstances.emplace_back(out);
+    }
+
+    uploadTLAS(gpuInstances);
 }
 
 // =========================================================
@@ -465,7 +477,7 @@ AccelerationStructureManager<
     BLBuilderType
 >::uploadBLAS()
 {
-    if (uploadedBLASCount >= blasVector.size())
+    if (uploadedBLASCount >= blases.size())
         return;
 
     uint32_t nodeOffset = blasNodeCount;
@@ -474,33 +486,34 @@ AccelerationStructureManager<
 
     for (
         uint32_t i = uploadedBLASCount;
-        i < blasVector.size();
+        i < blases.size();
         ++i
     )
     {
-        BLAS& blas = *blasVector[i];
+        BLAS& blas = *blases[i].blas;
+        BLASGpuInfo& gpu = blases[i].gpu;
 
-        blas.nodeOffset = nodeOffset;
-        blas.nodeCount = static_cast<uint32_t>(blas.nodes.size());
+        gpu.nodeOffset = nodeOffset;
+        gpu.nodeCount = static_cast<uint32_t>(blas.nodes.size());
 
-        blas.instanceOffset = instanceOffset;
-        blas.instanceCount = static_cast<uint32_t>(blas.instances.size());
+        gpu.instanceOffset = instanceOffset;
+        gpu.instanceCount = static_cast<uint32_t>(blas.instances.size());
 
         if (
-            nodeOffset + blas.nodeCount > BLAS_NODE_CAPACITY ||
-            instanceOffset + blas.instanceCount > BLAS_INSTANCE_CAPACITY
+            nodeOffset + gpu.nodeCount > BLAS_NODE_CAPACITY ||
+            instanceOffset + gpu.instanceCount > BLAS_INSTANCE_CAPACITY
         ) {
             throw std::runtime_error("AccelerationStructureManager: BLAS buffer capacity exceeded");
         }
 
-        nodeOffset += blas.nodeCount;
-        instanceOffset += blas.instanceCount;
+        nodeOffset += gpu.nodeCount;
+        instanceOffset += gpu.instanceCount;
 
         if (!blas.nodes.empty())
         {
             VkDeviceSize offset =
                 static_cast<VkDeviceSize>(
-                    blas.nodeOffset
+                    gpu.nodeOffset
                 ) * sizeof(BLNodeType);
 
             VkDeviceSize size =
@@ -520,7 +533,7 @@ AccelerationStructureManager<
         {
             VkDeviceSize offset =
                 static_cast<VkDeviceSize>(
-                    blas.instanceOffset
+                    gpu.instanceOffset
                 ) * sizeof(BLASInstance);
 
             VkDeviceSize size =
@@ -541,7 +554,7 @@ AccelerationStructureManager<
 
     blasInstanceCount = instanceOffset;
 
-    uploadedBLASCount = static_cast<uint32_t>(blasVector.size());
+    uploadedBLASCount = static_cast<uint32_t>(blases.size());
 }
 
 
@@ -553,22 +566,16 @@ void
 AccelerationStructureManager<
     TLBuilderType,
     BLBuilderType
->::uploadTLAS()
+>::uploadTLAS(
+    const std::vector<TLASInstanceGPU>& gpuInstances
+)
 {
     if (
         tlas.nodes.size() > TLAS_NODE_CAPACITY ||
-        tlas.instances.size() > TLAS_INSTANCE_CAPACITY
+        gpuInstances.size() > TLAS_INSTANCE_CAPACITY
     ) {
         throw std::runtime_error("AccelerationStructureManager: TLAS buffer capacity exceeded");
     }
-
-    tlas.nodeCount = static_cast<uint32_t>(
-            tlas.nodes.size()
-        );
-
-    tlas.instanceCount = static_cast<uint32_t>(
-            tlas.instances.size()
-        );
 
     if (!tlas.nodes.empty())
     {
@@ -585,16 +592,16 @@ AccelerationStructureManager<
         );
     }
 
-    if (!tlas.instances.empty())
+    if (!gpuInstances.empty())
     {
         VkDeviceSize size =
             static_cast<VkDeviceSize>(
-                tlas.instances.size()
-            ) * sizeof(TLASInstance);
+                gpuInstances.size()
+            ) * sizeof(TLASInstanceGPU);
 
         bufferManager->uploadBuffer(
             tlasInstanceGPU->buffer,
-            tlas.instances.data(),
+            gpuInstances.data(),
             size,
             0
         );

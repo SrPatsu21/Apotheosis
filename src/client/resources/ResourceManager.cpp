@@ -109,6 +109,8 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
 
     accelerationStructureManager->createBLASes(
         asset,
+        mesh->getVertexDeviceAddress(),
+        mesh->getIndexDeviceAddress(),
         importData.vertices,
         importData.indices,
         mesh->getSubMeshes()

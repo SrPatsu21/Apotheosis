@@ -4,6 +4,7 @@
 #include "instance/InstanceData.hpp"
 #include "../render/RenderBatch.hpp"
 #include <utility>
+#include "common/geometry/AABBTransform.hpp"
 
 // ========================
 // RenderInstanceManager
@@ -240,42 +241,6 @@ void RenderInstanceManager::rebuildSortedBatches()
     batches_dirty = false;
 }
 
-inline AABB transformAABB(
-    const AABB& localBounds,
-    const glm::mat4& transform
-)
-{
-    AABB result;
-    result.reset();
-
-    const glm::vec4& min = localBounds.min;
-    const glm::vec4& max = localBounds.max;
-
-    const glm::vec4 corners[8] =
-    {
-        { min.x, min.y, min.z, 1.0f },
-        { max.x, min.y, min.z, 1.0f },
-        { min.x, max.y, min.z, 1.0f },
-        { max.x, max.y, min.z, 1.0f },
-
-        { min.x, min.y, max.z, 1.0f },
-        { max.x, min.y, max.z, 1.0f },
-        { min.x, max.y, max.z, 1.0f },
-        { max.x, max.y, max.z, 1.0f }
-    };
-
-    for (const glm::vec4& corner : corners)
-    {
-        const glm::vec4 world = transform * corner;
-
-        result.expand(
-            glm::vec3(world)
-        );
-    }
-
-    return result;
-}
-
 // TODO: Runs from rebuildSortedBatches() (when batches change) and again
 // every frame from Render::updateInstances(). Pick one.
 // TODO: `tlas = manager->getTLAS()` copies every node and instance vector on
@@ -304,14 +269,12 @@ void RenderInstanceManager::rebuildTLAS()
             const Mesh& mesh = *batch->getKey().mesh;
 
             TLASBuildInput input{};
-            input.blas = batch->getBLAS();
-            input.bounds = transformAABB(input.blas->getBounds(), model);
+            input.bounds = transformAABB(batch->getBLAS()->getBounds(), model);
             input.inverseTransform = inverseModel;
-            input.vertexAddress = mesh.getVertexDeviceAddress();
-            input.indexAddress = mesh.getIndexDeviceAddress();
-            input.materialIndex = batch->getKey().material;
+            input.blasIndex = batch->getBLAS()->index;
             input.submeshIndex = batch->getKey().subMeshIndex;
-            //TODO userId stays INVALID_USER_ID: the client has no entity ids yet.
+            inputs.emplace_back(input);
+            //TODO userId stays INVALID_USER_ID
 
             inputs.emplace_back(input);
         }
