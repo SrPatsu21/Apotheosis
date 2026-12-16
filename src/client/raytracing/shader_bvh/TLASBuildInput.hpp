@@ -18,5 +18,4 @@ struct TLASBuildInput
 
     uint32_t materialIndex = 0;
     uint32_t submeshIndex = 0;
-    uint32_t userId = INVALID_USER_ID;
 };

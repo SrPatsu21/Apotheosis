@@ -274,7 +274,6 @@ void RenderInstanceManager::rebuildTLAS()
             input.blasIndex = batch->getBLAS()->index;
             input.submeshIndex = batch->getKey().subMeshIndex;
             inputs.emplace_back(input);
-            //TODO userId stays INVALID_USER_ID
 
             inputs.emplace_back(input);
         }

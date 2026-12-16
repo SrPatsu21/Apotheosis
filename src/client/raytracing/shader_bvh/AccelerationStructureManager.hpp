@@ -454,7 +454,7 @@ AccelerationStructureManager<
         out.instanceOffset = gpu.instanceOffset;
         out.materialIndex = gpu.materialIndex;
         out.submeshIndex = instance.submeshIndex;
-        out.userId = instance.userId;
+        out.userId = INVALID_USER_ID;
         out.pad0 = 0;
 
         gpuInstances.emplace_back(out);

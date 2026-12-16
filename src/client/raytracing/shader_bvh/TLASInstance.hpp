@@ -17,5 +17,4 @@ struct TLASInstance
 
     uint32_t blasIndex; // which BLAS (AS::index)
     uint32_t submeshIndex; // which submesh of the asset this entry is
-    uint32_t userId; // owner chosen by the caller (entity id), or INVALID_USER_ID
 };
