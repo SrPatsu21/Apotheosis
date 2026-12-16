@@ -25,10 +25,38 @@ if(NOT BUILD_CLIENT AND NOT BUILD_SERVER)
     message(FATAL_ERROR "Nothing to build: enable BUILD_CLIENT and/or BUILD_SERVER")
 endif()
 
-# Branching factor of the BVH. Single source of truth: it is passed to the C++
-# code (as a compile definition) and to the GLSL shaders (as a -D define), so
-# the CPU layout and the shader layout cannot drift apart.
-set(BVH_WIDTH 8 CACHE STRING "BVH branching factor shared by C++ and GLSL")
+# ============================================================
+# BVH configuration
+# ============================================================
+# Each value is chosen on its own, per side (CLIENT / SERVER) and per
+# structure (BLAS / TLAS):
+#   <SIDE>_<STRUCTURE>_BVH_WIDTH   branching factor, integer from 2 to 32
+#   <SIDE>_<STRUCTURE>_BVH_SPLIT   MEDIAN (fast to build) or SAH (better traversal)
+# The defaults below only apply to a plain "cmake" run; the build scripts pass
+# every value.
+set(BVH_SPLIT_POLICIES MEDIAN SAH)
+
+foreach(_side IN ITEMS CLIENT SERVER)
+    foreach(_structure IN ITEMS BLAS TLAS)
+        set(_width ${_side}_${_structure}_BVH_WIDTH)
+        set(_split ${_side}_${_structure}_BVH_SPLIT)
+
+        set(${_width} 8 CACHE STRING "BVH width of the ${_side} ${_structure} (2 to 32)")
+        set(${_split} MEDIAN CACHE STRING "BVH split policy of the ${_side} ${_structure} (MEDIAN or SAH)")
+        set_property(CACHE ${_split} PROPERTY STRINGS ${BVH_SPLIT_POLICIES})
+
+        if(NOT "${${_width}}" MATCHES "^[0-9]+$" OR "${${_width}}" LESS 2 OR "${${_width}}" GREATER 32)
+            message(FATAL_ERROR "${_width} must be an integer from 2 to 32 (got '${${_width}}')")
+        endif()
+
+        if(NOT "${${_split}}" IN_LIST BVH_SPLIT_POLICIES)
+            message(FATAL_ERROR "${_split} must be MEDIAN or SAH (got '${${_split}}')")
+        endif()
+    endforeach()
+endforeach()
+
+message(STATUS "BVH client: BLAS ${CLIENT_BLAS_BVH_WIDTH} ${CLIENT_BLAS_BVH_SPLIT}, TLAS ${CLIENT_TLAS_BVH_WIDTH} ${CLIENT_TLAS_BVH_SPLIT}")
+message(STATUS "BVH server: BLAS ${SERVER_BLAS_BVH_WIDTH} ${SERVER_BLAS_BVH_SPLIT}, TLAS ${SERVER_TLAS_BVH_WIDTH} ${SERVER_TLAS_BVH_SPLIT}")
 
 # ============================================================
 # C++ Standard
@@ -157,9 +185,9 @@ target_include_directories(game_common ${COMMON_SCOPE}
     ${ASSIMP_PATH}
 )
 
-target_compile_definitions(game_common ${COMMON_SCOPE}
-    BVH_WIDTH=${BVH_WIDTH}
-)
+# The BVH width and split policy are NOT defined here: they differ between
+# client and server, so each executable (and each mod SDK target) defines them.
+# Code in common that depends on them must stay in headers (templates).
 
 target_link_libraries(game_common ${COMMON_SCOPE}
     ${GLM_TARGET}
@@ -177,6 +205,13 @@ if(BUILD_SERVER)
 
     if(SERVER_SOURCES)
         add_executable(${PROJECT_NAME}_server ${SERVER_SOURCES})
+
+        target_compile_definitions(${PROJECT_NAME}_server PRIVATE
+            BLAS_BVH_WIDTH=${SERVER_BLAS_BVH_WIDTH}
+            TLAS_BVH_WIDTH=${SERVER_TLAS_BVH_WIDTH}
+            BLAS_BVH_SPLIT=BVH_SPLIT_${SERVER_BLAS_BVH_SPLIT}
+            TLAS_BVH_SPLIT=BVH_SPLIT_${SERVER_TLAS_BVH_SPLIT}
+        )
 
         target_include_directories(${PROJECT_NAME}_server PRIVATE
             src/server
@@ -212,7 +247,7 @@ if(BUILD_CLIENT)
         add_subdirectory(lib/Vulkan-Headers)
         if(NOT DEFINED VulkanHeaders_VERSION)
             file(STRINGS ${CMAKE_SOURCE_DIR}/lib/Vulkan-Headers/include/vulkan/vulkan_core.h
-                 VK_HEADER_LINE REGEX "^#define VK_HEADER_VERSION[ \t]+[0-9]+")
+                VK_HEADER_LINE REGEX "^#define VK_HEADER_VERSION[ \t]+[0-9]+")
             string(REGEX MATCH "[0-9]+" VK_HEADER_PATCH "${VK_HEADER_LINE}")
             set(VulkanHeaders_VERSION "1.4.${VK_HEADER_PATCH}")
             message(STATUS "VulkanHeaders_VERSION: ${VulkanHeaders_VERSION}")
@@ -319,6 +354,14 @@ if(BUILD_CLIENT)
         ${SHADER_DIR}/*.glsl
     )
 
+    # The BVH widths are passed to glslangValidator as -D options, and CMake
+    # does not rebuild a custom command when only its options change. This file
+    # changes (and so triggers a rebuild of the shaders) when a width changes.
+    file(GENERATE
+        OUTPUT ${CMAKE_BINARY_DIR}/bvh_width.stamp
+        CONTENT "BLAS=${CLIENT_BLAS_BVH_WIDTH} TLAS=${CLIENT_TLAS_BVH_WIDTH}\n"
+    )
+
     set(SHADER_OUTPUTS "")
     set(SHADER_SEEN_NAMES "")
     foreach(SHADER IN LISTS SHADER_SOURCES)
@@ -347,10 +390,11 @@ if(BUILD_CLIENT)
         add_custom_command(
             OUTPUT ${SPV}
             COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.2
-                    -DBVH_WIDTH=${BVH_WIDTH}
+                    -DBLAS_BVH_WIDTH=${CLIENT_BLAS_BVH_WIDTH}
+                    -DTLAS_BVH_WIDTH=${CLIENT_TLAS_BVH_WIDTH}
                     -I${SHADER_DIR}
                     -S ${STAGE} ${SHADER} -o ${SPV}
-            DEPENDS ${SHADER} ${SHADER_ALL_FILES}
+            DEPENDS ${SHADER} ${SHADER_ALL_FILES} ${CMAKE_BINARY_DIR}/bvh_width.stamp
             COMMENT "Compiling ${SHADER_NAME} to SPIR-V"
             VERBATIM
         )
@@ -413,6 +457,13 @@ if(BUILD_CLIENT)
             VK_USE_PLATFORM_XCB_KHR
         )
     endif()
+
+    target_compile_definitions(${PROJECT_NAME}_client PRIVATE
+        BLAS_BVH_WIDTH=${CLIENT_BLAS_BVH_WIDTH}
+        TLAS_BVH_WIDTH=${CLIENT_TLAS_BVH_WIDTH}
+        BLAS_BVH_SPLIT=BVH_SPLIT_${CLIENT_BLAS_BVH_SPLIT}
+        TLAS_BVH_SPLIT=BVH_SPLIT_${CLIENT_TLAS_BVH_SPLIT}
+    )
 
     # --------------------------------------------------------
     # Client libraries

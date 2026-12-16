@@ -1,7 +1,7 @@
 #pragma once
 
 #include "vulkan_core/CoreVulkan.hpp"
-#include "Vertex.hpp"
+#include "../../../common/geometry/Vertex.hpp"
 #include "vulkan_core/BufferManager.hpp"
 
 #include <cstring>

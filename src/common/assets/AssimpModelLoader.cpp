@@ -13,20 +13,28 @@
 #include <glm/geometric.hpp>
 
 MeshImportData AssimpModelLoader::load(
-    const std::string& path
+    const std::string& path,
+    ImportMode mode
 )
 {
     Assimp::Importer importer;
 
-    const aiScene* scene = importer.ReadFile(
-        path,
+    const bool full = (mode == ImportMode::Full);
+
+    // Flags that change the mesh list are identical in both modes, so submesh
+    // indices match. Only attribute generation is skipped for the server.
+    // TODO: PreTransformVertices drops the node graph, animations and bones, and
+    // merges meshes that share a material (names are lost). Revisit it
+    // before skeletal animation and server-side part grouping.
+    unsigned int flags =
         aiProcess_Triangulate |
-        aiProcess_FlipUVs |
-        aiProcess_GenNormals |
-        aiProcess_CalcTangentSpace |
         aiProcess_JoinIdenticalVertices |
-        aiProcess_PreTransformVertices
-    );
+        aiProcess_PreTransformVertices;
+
+    if (full)
+        flags |= aiProcess_FlipUVs | aiProcess_GenNormals | aiProcess_CalcTangentSpace;
+
+    const aiScene* scene = importer.ReadFile(path, flags);
 
     if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE))
     {
@@ -41,9 +49,10 @@ MeshImportData AssimpModelLoader::load(
     std::filesystem::path directory = modelPath.parent_path();
 
     // MATERIALS
-    data.materials.resize(scene->mNumMaterials);
+    const unsigned int materialCount = full ? scene->mNumMaterials : 0;
+    data.materials.resize(materialCount);
 
-    for (unsigned int i = 0; i < scene->mNumMaterials; i++)
+    for (unsigned int i = 0; i < materialCount; i++)
     {
         aiMaterial* mat = scene->mMaterials[i];
 
@@ -187,7 +196,7 @@ MeshImportData AssimpModelLoader::load(
 
             glm::vec3 normal{0.0f};
 
-            if (mesh->HasNormals())
+            if (full && mesh->HasNormals())
             {
                 normal = {
                     mesh->mNormals[v].x,
@@ -196,9 +205,10 @@ MeshImportData AssimpModelLoader::load(
                 };
             }
 
+
             glm::vec4 tangent{0.0f};
 
-            if (mesh->HasTangentsAndBitangents())
+            if (full && mesh->HasTangentsAndBitangents())
             {
                 glm::vec3 t{
                     mesh->mTangents[v].x,
@@ -222,7 +232,7 @@ MeshImportData AssimpModelLoader::load(
 
             glm::vec2 texCoord{0.0f};
 
-            if (mesh->HasTextureCoords(0))
+            if (full && mesh->HasTextureCoords(0))
             {
                 texCoord = {mesh->mTextureCoords[0][v].x, mesh->mTextureCoords[0][v].y};
             }

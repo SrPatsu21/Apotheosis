@@ -4,6 +4,7 @@
 #include "instance/InstanceData.hpp"
 #include "../render/RenderBatch.hpp"
 #include <utility>
+#include "common/geometry/AABBTransform.hpp"
 
 // ========================
 // RenderInstanceManager
@@ -32,15 +33,22 @@ RenderInstanceRegistration* RenderInstanceManager::createRenderInstance(
 
     instance.renderInstanceRegistration = registration;
 
-    instance.blas = resourceManager->getAccelerationStructureManager()->getBLAS(mesh.get());
-
-    addInstance(
-        mesh,
-        &instance
-    );
+    try
+    {
+        addInstance(
+            mesh,
+            &instance
+        );
+    }
+    catch (...)
+    {
+        delete registration;
+        instances.pop_back();
+        throw;
+    }
 
     return registration;
-};
+}
 
 bool RenderInstanceManager::removeRenderInstance(
     RenderInstanceRegistration* registration
@@ -101,12 +109,11 @@ void RenderInstanceManager::addInstance(
                 break;
         }
 
-        BatchKey key = {
-            mesh,
-            &meshes[i],
-            meshes[i].materialIndex,
-            pipelineFlags
-        };
+        BatchKey key;
+        key.mesh = mesh;
+        key.subMeshIndex = static_cast<uint32_t>(i);
+        key.material = meshes[i].materialIndex;
+        key.pipelineFlags = pipelineFlags;
 
         auto it = batches_map.find(key);
 
@@ -117,6 +124,16 @@ void RenderInstanceManager::addInstance(
         else {
             auto batch = std::make_unique<RenderBatch>(key);
             auto* batchPtr = batch.get();
+
+            auto blas = resourceManager->getAccelerationStructureManager()->getBLAS(
+                SubMeshKey{ mesh->getAssetHandle(), key.subMeshIndex }
+            );
+
+            if (!blas && meshes[i].indexCount >= 3)
+                throw std::runtime_error("RenderInstanceManager: submesh has no BLAS");
+
+
+            batchPtr->setBLAS(std::move(blas));
 
             batches_map.emplace(key, std::move(batch));
 
@@ -224,41 +241,10 @@ void RenderInstanceManager::rebuildSortedBatches()
     batches_dirty = false;
 }
 
-inline AABB transformAABB(
-    const AABB& localBounds,
-    const glm::mat4& transform
-)
-{
-    AABB result;
-    result.reset();
-
-    const glm::vec4& min = localBounds.min;
-    const glm::vec4& max = localBounds.max;
-
-    const glm::vec4 corners[8] =
-    {
-        { min.x, min.y, min.z, 1.0f },
-        { max.x, min.y, min.z, 1.0f },
-        { min.x, max.y, min.z, 1.0f },
-        { max.x, max.y, min.z, 1.0f },
-
-        { min.x, min.y, max.z, 1.0f },
-        { max.x, min.y, max.z, 1.0f },
-        { min.x, max.y, max.z, 1.0f },
-        { max.x, max.y, max.z, 1.0f }
-    };
-
-    for (const glm::vec4& corner : corners)
-    {
-        const glm::vec4 world = transform * corner;
-
-        result.expand(
-            glm::vec3(world)
-        );
-    }
-
-    return result;
-}
+// TODO: Runs from rebuildSortedBatches() (when batches change) and again
+// every frame from Render::updateInstances(). Pick one.
+// TODO: `tlas = manager->getTLAS()` copies every node and instance vector on
+// each rebuild. Nothing reads this copy; remove the member or share it.
 void RenderInstanceManager::rebuildTLAS()
 {
     auto* accelerationStructureManager = resourceManager->getAccelerationStructureManager();
@@ -266,34 +252,31 @@ void RenderInstanceManager::rebuildTLAS()
     std::vector<TLASBuildInput> inputs;
     inputs.reserve(instances.size());
 
-    for (const auto& instance : instances)
+    for (RenderInstance& instance : instances)
     {
-        AS<DefaultBLASNode, BLASInstance>* blas = instance.getBLAS();
+        const glm::mat4& model = instance.getModelMatrix();
 
-        if (!blas)
-            continue;
+        // Shared by every submesh of this instance.
+        const glm::mat4 inverseModel = glm::inverse(model);
 
-        TLASBuildInput input{};
+        for (const BatchRegistration& registration : instance.getRegistrations())
+        {
+            const RenderBatch* batch = registration.renderBatch;
 
-        input.blas = blas;
+            if (!batch || !batch->getBLAS())
+                continue;
 
-        input.bounds =
-            transformAABB(
-                blas->getBounds(),
-                instance.getModelMatrix()
-            );
+            const Mesh& mesh = *batch->getKey().mesh;
 
-        input.inverseTransform =
-            glm::inverse(
-                instance.getModelMatrix()
-            );
+            TLASBuildInput input{};
+            input.bounds = transformAABB(batch->getBLAS()->getBounds(), model);
+            input.inverseTransform = inverseModel;
+            input.blasIndex = batch->getBLAS()->index;
+            input.submeshIndex = batch->getKey().subMeshIndex;
+            inputs.emplace_back(input);
 
-        input.vertexAddress = instance.registrations.back().renderBatch->getKey().mesh.get()->getVertexDeviceAddress();
-        input.indexAddress = instance.registrations.back().renderBatch->getKey().mesh.get()->getIndexDeviceAddress();
-
-        inputs.emplace_back(
-            input
-        );
+            inputs.emplace_back(input);
+        }
     }
 
     accelerationStructureManager->recreateTLAS(
@@ -313,8 +296,8 @@ void RenderInstanceManager::findBatchKey(
 )
 {
     key.mesh = resourceManager->getMesh(meshPath);
-    key.subMesh = &key.mesh->getSubMeshes()[subMeshIndex];
-    key.material = key.subMesh->materialIndex;
+    key.subMeshIndex = subMeshIndex;
+    key.material = key.mesh->getSubMeshes()[subMeshIndex].materialIndex;
     key.pipelineFlags =
         GraphicsPipelineManager::PIPE_TOPO_TRIANGLES |
         GraphicsPipelineManager::PIPE_CULL_NONE |
@@ -330,8 +313,8 @@ BatchKey RenderInstanceManager::findBatchKey(
 {
     BatchKey key;
     key.mesh = resourceManager->getMesh(meshPath);
-    key.subMesh = &key.mesh->getSubMeshes()[subMeshIndex];
-    key.material = key.subMesh->materialIndex;
+    key.subMeshIndex = subMeshIndex;
+    key.material = key.mesh->getSubMeshes()[subMeshIndex].materialIndex;
     key.pipelineFlags =
         GraphicsPipelineManager::PIPE_TOPO_TRIANGLES |
         GraphicsPipelineManager::PIPE_CULL_NONE |

@@ -34,10 +34,12 @@ ResourceManager::ResourceManager(
 }
 
 std::shared_ptr<Mesh> ResourceManager::getMesh(
-    const std::string& meshPath
+    const std::string& assetId
 )
 {
-    auto [it, inserted] = meshes.try_emplace(meshPath);
+    const AssetHandle asset = assetStore.resolve(assetId);
+
+    auto [it, inserted] = meshes.try_emplace(asset);
 
     if (!inserted)
     {
@@ -45,7 +47,8 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
             return mesh;
     }
 
-    MeshImportData importData = AssimpModelLoader::load(meshPath);
+    MeshImportData importData =
+        AssimpModelLoader::load(assetStore.modelPathOf(asset).string());
 
     std::shared_ptr<Mesh> mesh =
         std::make_shared<Mesh>(
@@ -53,7 +56,8 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
             bufferManager,
             importData.vertices,
             importData.indices,
-            importData.subMeshes
+            importData.subMeshes,
+            asset
         );
 
     std::vector<uint32_t> materialIndices;
@@ -103,13 +107,15 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
 
     mesh->setSubMeshes(importData.subMeshes);
 
-    accelerationStructureManager->createBLAS(
-        mesh.get(),
+    accelerationStructureManager->createBLASes(
+        asset,
+        mesh->getVertexDeviceAddress(),
+        mesh->getIndexDeviceAddress(),
         importData.vertices,
         importData.indices,
-        mesh.get()->getSubMeshes()
+        mesh->getSubMeshes()
     );
-    meshes[meshPath] = mesh;
+    meshes[asset] = mesh;
 
     return mesh;
 }

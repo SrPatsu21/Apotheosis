@@ -5,7 +5,7 @@
 #include "vulkan_core/graphics_pipeline/ShaderLoader.hpp"
 #include "scene/instance/InstanceData.hpp"
 #include "scene/particle/ParticleData.hpp"
-#include "resources/mesh/Vertex.hpp"
+#include "resources/mesh/VertexLayout.hpp"
 #include "pipelines/PipelineCreationContext.hpp"
 #include <unordered_map>
 

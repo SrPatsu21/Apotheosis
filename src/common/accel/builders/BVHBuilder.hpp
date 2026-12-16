@@ -1,28 +1,61 @@
 #pragma once
 
-#include <vector>
 #include <cstdint>
-#include <algorithm>
+#include <vector>
 
 #include "common/accel/BVHUtils.hpp"
 
-template<typename TNodeType>
+/**
+ * Top-down BVH builder for any node width.
+ *
+ * The builder only knows the structure of the tree. How a range of primitives
+ * is divided in two is decided by the split policy (MedianSplit, binned SAH,
+ * ...). A node with more than WIDTH primitives gets exactly WIDTH children:
+ * the largest range is split again and again until there are WIDTH ranges.
+ * With WIDTH == 2 that is a plain binary build.
+ *
+ * Guarantees:
+ *  - the root is node 0, and child node indices are local to `nodes`;
+ *  - every subtree covers a contiguous range of `primitives` (they are
+ *    reordered in place), which depth truncation will rely on;
+ *  - every childBounds slot below childCount is filled, in leaves too.
+ */
+template<typename TNodeType, typename TSplitPolicy>
 class BVHBuilder
 {
 public:
 
     using NodeType = TNodeType;
+    using SplitPolicy = TSplitPolicy;
+
+    static constexpr uint32_t WIDTH = NodeType::WIDTH;
+
+    // TODO: A leaf holds at most WIDTH primitives because every primitive needs
+    // a child slot. Whether a leaf should be that big depends on the case, and
+    // this has to be decided by an algorithm, not by a constant. See also
+    // TRIANGLES_PER_PRIMITIVE in BLASInstanceBuilder.
+    static constexpr uint32_t MAX_LEAF_PRIMITIVES = WIDTH;
 
     template<typename PrimitiveType>
     static void build(
         std::vector<NodeType>& nodes,
         std::vector<PrimitiveType>& primitives
     );
+
+private:
+
+    template<typename PrimitiveType>
+    static uint32_t emit(
+        std::vector<NodeType>& nodes,
+        std::vector<PrimitiveType>& primitives,
+        uint32_t begin,
+        uint32_t end
+    );
 };
 
-template<typename NodeType>
+template<typename NodeType, typename SplitPolicy>
 template<typename PrimitiveType>
-void BVHBuilder<NodeType>::build(
+void BVHBuilder<NodeType, SplitPolicy>::build(
     std::vector<NodeType>& nodes,
     std::vector<PrimitiveType>& primitives
 )
@@ -32,132 +65,119 @@ void BVHBuilder<NodeType>::build(
     if (primitives.empty())
         return;
 
-    nodes.reserve(primitives.size() * 2);
+    emit(
+        nodes,
+        primitives,
+        0u,
+        static_cast<uint32_t>(primitives.size())
+    );
+}
+
+// Recursion depth is the tree depth, which stays small because every split
+// policy divides a range into non-empty parts and the median one is balanced.
+template<typename NodeType, typename SplitPolicy>
+template<typename PrimitiveType>
+uint32_t BVHBuilder<NodeType, SplitPolicy>::emit(
+    std::vector<NodeType>& nodes,
+    std::vector<PrimitiveType>& primitives,
+    uint32_t begin,
+    uint32_t end
+)
+{
+    const uint32_t nodeIndex = static_cast<uint32_t>(nodes.size());
+
+    // Children are emitted after this, which can reallocate `nodes`, so the
+    // node is built locally and stored at the end.
+    nodes.emplace_back();
+
+    NodeType node{};
+
+    const uint32_t count = end - begin;
+
+    // =====================================================
+    // Leaf
+    // =====================================================
+
+    if (count <= MAX_LEAF_PRIMITIVES)
+    {
+        node.leaf = 1u;
+        node.childCount = count;
+
+        for (uint32_t i = 0u; i < count; ++i)
+        {
+            node.children[i] = begin + i;
+            node.childBounds[i] = primitives[begin + i].getBounds();
+        }
+
+        nodes[nodeIndex] = node;
+
+        return nodeIndex;
+    }
+
+    // =====================================================
+    // Internal node: split into WIDTH ranges
+    // =====================================================
 
     struct Range
     {
         uint32_t begin;
         uint32_t end;
-
-        uint32_t parent;
-        uint32_t childSlot;
     };
 
-    constexpr uint32_t INVALID_NODE = 0xFFFFFFFFu;
+    Range ranges[WIDTH];
+    uint32_t rangeCount = 1u;
 
-    std::vector<Range> stack;
+    ranges[0] = { begin, end };
 
-    stack.reserve(primitives.size());
-
-    stack.push_back(
-        {
-            0,
-            static_cast<uint32_t>(
-                primitives.size()
-            ),
-            INVALID_NODE,
-            0
-        }
-    );
-
-    while (!stack.empty())
+    // count > WIDTH, so there is always a range with at least two primitives
+    // until WIDTH ranges exist.
+    while (rangeCount < WIDTH)
     {
-        const Range range = stack.back();
+        uint32_t largest = 0u;
 
-        stack.pop_back();
-
-        const uint32_t begin = range.begin;
-        const uint32_t end = range.end;
-        const uint32_t count = end - begin;
-        const uint32_t nodeIndex = static_cast<uint32_t>(nodes.size());
-
-        nodes.emplace_back();
-
-        NodeType& node = nodes[nodeIndex];
-
-        node.children[0] = 0;
-        node.children[1] = 0;
-
-        node.leaf = 0;
-        node.pad0 = 0;
-
-        if (range.parent != INVALID_NODE)
+        for (uint32_t i = 1u; i < rangeCount; ++i)
         {
-            nodes[range.parent].children[range.childSlot] =
-                nodeIndex;
-
-            nodes[range.parent].childBounds[range.childSlot] =
-                BVHUtils::computeBounds(
-                    primitives,
-                    begin,
-                    end
-                );
+            if (ranges[i].end - ranges[i].begin >
+                ranges[largest].end - ranges[largest].begin)
+            {
+                largest = i;
+            }
         }
 
-        if (count <= 2)
-        {
-            node.leaf = 1;
+        const Range range = ranges[largest];
 
-            node.children[0] = begin;
-
-            node.children[1] =
-                count == 1
-                ? begin
-                : begin + 1;
-
-            continue;
-        }
-
-        const AABB centroidBounds =
-            BVHUtils::computeCentroidBounds(
-                primitives,
-                begin,
-                end
-            );
-
-        const int axis =
-            BVHUtils::selectSplitAxis(
-                centroidBounds
-            );
-
-        const uint32_t mid =
-            begin +
-            count / 2;
-
-        std::nth_element(
-            primitives.begin() + begin,
-            primitives.begin() + mid,
-            primitives.begin() + end,
-            [axis](
-                const PrimitiveType& a,
-                const PrimitiveType& b
-            )
-            {
-                return
-                    a.getBounds().getCenterAxis(axis)
-                    <
-                    b.getBounds().getCenterAxis(axis);
-            }
+        const uint32_t mid = SplitPolicy::split(
+            primitives,
+            range.begin,
+            range.end
         );
 
-        node.leaf = 0;
-
-        stack.push_back(
-            {
-                mid,
-                end,
-                nodeIndex,
-                1
-            }
-        );
-
-        stack.push_back(
-            {
-                begin,
-                mid,
-                nodeIndex,
-                0
-            }
-        );
+        ranges[largest] = { range.begin, mid };
+        ranges[rangeCount++] = { mid, range.end };
     }
+
+    node.leaf = 0u;
+    node.childCount = rangeCount;
+
+    for (uint32_t i = 0u; i < rangeCount; ++i)
+    {
+        node.childBounds[i] =
+            BVHUtils::computeBounds(
+                primitives,
+                ranges[i].begin,
+                ranges[i].end
+            );
+
+        node.children[i] =
+            emit(
+                nodes,
+                primitives,
+                ranges[i].begin,
+                ranges[i].end
+            );
+    }
+
+    nodes[nodeIndex] = node;
+
+    return nodeIndex;
 }

@@ -11,7 +11,8 @@ RenderBatch::RenderBatch(
 ) noexcept :
     batchKey(std::move(other.batchKey)),
     batchRegistrations(std::move(other.batchRegistrations)),
-    instancesData(std::move(other.instancesData))
+    instancesData(std::move(other.instancesData)),
+    blas(std::move(other.blas))
 {}
 
 RenderBatch&
@@ -24,6 +25,7 @@ RenderBatch::operator=(
         batchKey = std::move(other.batchKey);
         batchRegistrations = std::move(other.batchRegistrations);
         instancesData = std::move(other.instancesData);
+        blas = std::move(other.blas);
     }
     return *this;
 }

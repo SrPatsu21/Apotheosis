@@ -30,16 +30,16 @@ int Render::run(){
 
     initInstances();
 
-    // const double targetFPS = 1200.0;
-    // const double targetFrameTime = 1.0 / targetFPS;
+    const double targetFPS = 1200.0;
+    const double targetFrameTime = 1.0 / targetFPS;
 
     double lastFrameTime = glfwGetTime();
-    // double nextFrameTime = lastFrameTime + targetFrameTime;
+    double nextFrameTime = lastFrameTime + targetFrameTime;
 
-    // double fpsTimer = lastFrameTime;
+    double fpsTimer = lastFrameTime;
 
-    // int frameCount = 0;
-    // double fps = 0.0;
+    int frameCount = 0;
+    double fps = 0.0;
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
@@ -48,34 +48,34 @@ int Render::run(){
             // g_actualCommandBuffer = commandManager->getCommandBuffers()[currentFrame];
         #endif
 
-        // while (true) {
-        //     double now = glfwGetTime();
-        //     double remaining = nextFrameTime - now;
+        while (true) {
+            double now = glfwGetTime();
+            double remaining = nextFrameTime - now;
 
-        //     if (remaining <= 0.0)
-        //         break;
+            if (remaining <= 0.0)
+                break;
 
-        //     if (remaining > 0.001) {
-        //         std::this_thread::sleep_for(
-        //             std::chrono::microseconds(
-        //                 static_cast<long long>((remaining - 0.0005) * 1'000'000.0)
-        //             )
-        //         );
-        //     } else {
-        //         std::this_thread::yield();
-        //     }
-        // }
+            if (remaining > 0.001) {
+                std::this_thread::sleep_for(
+                    std::chrono::microseconds(
+                        static_cast<long long>((remaining - 0.0005) * 1'000'000.0)
+                    )
+                );
+            } else {
+                std::this_thread::yield();
+            }
+        }
 
         double currentTime = glfwGetTime();
         double elapsed = currentTime - lastFrameTime;
         lastFrameTime = currentTime;
 
 
-        // nextFrameTime += targetFrameTime;
+        nextFrameTime += targetFrameTime;
 
-        // if (currentTime > nextFrameTime + targetFrameTime) {
-        //     nextFrameTime = currentTime + targetFrameTime;
-        // }
+        if (currentTime > nextFrameTime + targetFrameTime) {
+            nextFrameTime = currentTime + targetFrameTime;
+        }
 
         updateInstances(
             currentTime,
@@ -84,20 +84,20 @@ int Render::run(){
 
         drawFrame();
 
-        // frameCount++;
+        frameCount++;
 
-        // if (currentTime - fpsTimer >= 1.0) {
-        //     fps = frameCount / (currentTime - fpsTimer);
+        if (currentTime - fpsTimer >= 1.0) {
+            fps = frameCount / (currentTime - fpsTimer);
 
-        //     std::cout
-        //         << "time: " << currentTime
-        //         << " | Delta: " << elapsed << " s"
-        //         << " | FPS: " << fps
-        //         << std::endl;
+            std::cout
+                << "time: " << currentTime
+                << " | Delta: " << elapsed << " s"
+                << " | FPS: " << fps
+                << std::endl;
 
-        //     frameCount = 0;
-        //     fpsTimer = currentTime;
-        // }
+            frameCount = 0;
+            fpsTimer = currentTime;
+        }
     }
 
     cleanup();
@@ -486,10 +486,10 @@ void Render::initInstances() {
     // ------------------------------------------------------------------
     // Meshes (fetched once, reused by every instance)
     // ------------------------------------------------------------------
-    auto floorMesh    = resourceManager->getMesh("assets/default/1.0.0_m1/floor/Untitled.gltf");
-    auto maxwellMesh  = resourceManager->getMesh("assets/default/1.0.0_m1/maxwell/Untitled.gltf");
-    auto globeMesh    = resourceManager->getMesh("assets/default/1.0.0_m1/glass_globe/GLASSGLOBE.gltf");
-    auto paneMesh     = resourceManager->getMesh("assets/default/1.0.0_m1/glass_pane/glasspane.gltf");
+    auto floorMesh    = resourceManager->getMesh("default/1.0.0_m1/floor");
+    auto maxwellMesh  = resourceManager->getMesh("default/1.0.0_m1/maxwell");
+    auto globeMesh    = resourceManager->getMesh("default/1.0.0_m1/glass_globe");
+    auto paneMesh     = resourceManager->getMesh("default/1.0.0_m1/glass_pane");
 
     // ------------------------------------------------------------------
     // Helper: creates an instance, places it and updates its model matrix.

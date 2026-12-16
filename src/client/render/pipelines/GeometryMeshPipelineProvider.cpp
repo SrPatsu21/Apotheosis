@@ -75,9 +75,9 @@ void GeometryMeshPipelineProvider::createPipelines(
     // Vertex input
     // --------------------------------------------------
 
-    VkVertexInputBindingDescription bindingDescription = Vertex::getBindingDescription();
+    VkVertexInputBindingDescription bindingDescription = VertexLayout::getBindingDescription();
     std::array<VkVertexInputAttributeDescription, 4> attributeDescriptions =
-        Vertex::getAttributeDescriptions();
+        VertexLayout::getAttributeDescriptions();
 
     VkPipelineVertexInputStateCreateInfo vertexInputInfo;
     GraphicsPipelineHelper::createVertexInputState(

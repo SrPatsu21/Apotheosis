@@ -1,9 +1,16 @@
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 #include "common/geometry/AABB.hpp"
 
+/**
+ * A built acceleration structure: the tree and its leaf entries.
+ *
+ * Pure CPU data. Where it lives on the GPU (buffer offsets) is tracked by the
+ * client, in the AccelerationStructureManager.
+ */
 template<
     typename NodeType,
     typename InstanceType
@@ -12,46 +19,22 @@ struct AS
 {
     std::vector<NodeType> nodes;
     std::vector<InstanceType> instances;
-    uint32_t index;
 
-    // GPU
-    uint32_t nodeOffset;
-    uint32_t nodeCount;
+    // Identifier chosen by whoever owns the structure (the manager).
+    uint32_t index = 0;
 
-    uint32_t instanceOffset;
-    uint32_t instanceCount;
+    // Bounds of everything in the structure. Set by the builder, so it is
+    // valid even when the root is a leaf.
+    AABB bounds;
 
-    const AABB& getBounds() const
-    {
-        static AABB bounds;
+    const AABB& getBounds() const { return bounds; }
 
-        bounds.reset();
-
-        if (nodes.empty())
-            return bounds;
-
-        const auto& root =
-            nodes[0];
-
-        uint32_t childCount;
-        #ifdef USE_BLAS_BVH8
-        childCount = root.childCount;
-        #else
-        childCount = 2;
-        #endif
-
-        for (uint32_t i = 0u; i < childCount; ++i)
-        {
-            bounds.expand(
-                root.childBounds[i]
-            );
-        }
-
-        return bounds;
-    }
     bool empty() const { return nodes.empty(); }
+
     void clear()
     {
+        bounds.reset();
+
         nodes.clear();
         instances.clear();
     }

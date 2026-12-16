@@ -22,8 +22,7 @@ RenderInstance::RenderInstance(const RenderInstance& other) noexcept
     position(other.position),
     rotation(other.rotation),
     scale(other.scale),
-    renderInstanceRegistration(other.renderInstanceRegistration),
-    blas(other.blas)
+    renderInstanceRegistration(other.renderInstanceRegistration)
 {
 }
 
@@ -37,7 +36,6 @@ RenderInstance& RenderInstance::operator=(const RenderInstance& other) noexcept
         scale = other.scale;
         registrations = other.registrations;
         renderInstanceRegistration = other.renderInstanceRegistration;
-        blas = other.blas;
     }
     return *this;
 }
@@ -50,7 +48,6 @@ RenderInstance::RenderInstance(RenderInstance&& other) noexcept
     , rotation(other.rotation)
     , scale(other.scale)
     , renderInstanceRegistration(other.renderInstanceRegistration)
-    , blas(other.blas)
 {
 }
 
@@ -64,7 +61,6 @@ RenderInstance& RenderInstance::operator=(RenderInstance&& other) noexcept
         scale = std::move(other.scale);
         registrations = std::move(other.registrations);
         renderInstanceRegistration = other.renderInstanceRegistration;
-        blas = other.blas;
     }
     return *this;
 }
