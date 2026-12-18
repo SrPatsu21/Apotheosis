@@ -1,44 +1,46 @@
 #pragma once
 
-#include <iomanip>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
 #include <vector>
-#include <string>
 
 #include "common/accel/AS.hpp"
 #include "common/accel/nodes/BLASInstance.hpp"
 #include "common/accel/nodes/TLASInstance.hpp"
 #include "common/assets/AssetIdentity.hpp"
+#include "common/geometry/AABBTransform.hpp"
 
 #include "common/accel/blas/BLASInstanceBuilder.hpp"
 #include "common/accel/tlas/TLASBuildInput.hpp"
 #include "common/accel/tlas/TLASInstanceBuilder.hpp"
 
+#include "../IAccelerationBackend.hpp"
 #include "BLASGpuInfo.hpp"
 #include "TLASInstanceGPU.hpp"
 #include "AccelerationStructureGPU.hpp"
 
-#include "../../resources/mesh/Mesh.hpp"
 #include "vulkan_core/BufferManager.hpp"
-
 #include "vulkan_core/VulkanDebugMarker.hpp"
 
+/**
+ * Ray tracing through a BVH that is built on the CPU, uploaded to storage
+ * buffers and traversed by the shader. Needs nothing beyond Vulkan 1.2.
+ */
 template<
     typename TLBuilderType,
     typename BLBuilderType
 >
-class AccelerationStructureManager
+class ShaderBvhBackend final : public IAccelerationBackend
 {
 public:
 
-    BufferManager* bufferManager;
-
-    //TODO make an algoritm to calculate the capacity needed
+// TODO make an algoritm to set this values
     static constexpr uint32_t BLAS_NODE_CAPACITY = 1000000;
     static constexpr uint32_t BLAS_INSTANCE_CAPACITY = 500000;
     static constexpr uint32_t TLAS_NODE_CAPACITY = 100000;
@@ -52,20 +54,19 @@ public:
 
 private:
 
-    // A BLAS (shared with the rest of the client) and where it lives on the
-    // GPU. One vector keeps the two together; AS::index is the position here.
+    // A BLAS and where it lives on the GPU. A BLASHandle is the position here
+    // (and AS::index).
     struct BLASEntry
     {
         std::shared_ptr<BLAS> blas;
         BLASGpuInfo gpu;
     };
 
+    BufferManager* bufferManager;
+
     std::vector<BLASEntry> blases;
 
-    std::unordered_map<
-        SubMeshKey, std::shared_ptr<BLAS>,
-        SubMeshKeyHasher
-    > blasMap;
+    std::unordered_map<SubMeshKey, BLASHandle, SubMeshKeyHasher> blasMap;
 
     TLAS tlas;
 
@@ -82,35 +83,30 @@ private:
 
     void uploadBLAS();
 
-    // TODO: uploadTLAS runs every frame into a single buffer; confirm that
-    // BufferManager::uploadBuffer is synchronous with frames in flight.
+    // TODO: uploadTLAS runs every frame into a single buffer through
+    // BufferManager::uploadBuffer, which blocks the CPU (staging buffer,
+    // submit, wait for a fence) twice per call.
     void uploadTLAS(
         const std::vector<TLASInstanceGPU>& gpuInstances
     );
 
+    void buildTLAS(
+        const std::vector<TLASBuildInput>& inputs
+    );
+
 public:
 
-    explicit AccelerationStructureManager(
+    explicit ShaderBvhBackend(
         BufferManager* bufferManager
     );
 
-    ~AccelerationStructureManager();
+    ~ShaderBvhBackend() override;
 
-    AccelerationStructureManager(
-        const AccelerationStructureManager&
-    ) = delete;
+    ShaderBvhBackend(const ShaderBvhBackend&) = delete;
+    ShaderBvhBackend& operator=(const ShaderBvhBackend&) = delete;
 
-    AccelerationStructureManager& operator=(
-        const AccelerationStructureManager&
-    ) = delete;
+    // IAccelerationBackend
 
-    std::shared_ptr<BLAS> getBLAS(
-        const SubMeshKey& key
-    ) const;
-
-    // Creates one BLAS per submesh (skipping the ones that already exist) and
-    // uploads all new ones in a single pass. The addresses are those of the
-    // mesh's vertex and index buffers; the material comes from each submesh.
     void createBLASes(
         AssetHandle asset,
         uint64_t vertexAddress,
@@ -118,63 +114,42 @@ public:
         const std::vector<Vertex>& vertices,
         const std::vector<uint32_t>& indices,
         const std::vector<SubMesh>& subMeshes
-    );
+    ) override;
 
-    void recreateTLAS(
-        const std::vector<TLASBuildInput>& inputs
-    );
+    BLASHandle getBLAS(
+        const SubMeshKey& key
+    ) const override;
+
+    void updateTLAS(
+        uint32_t frame,
+        const std::vector<AccelerationInstance>& instances
+    ) override;
+
+    std::vector<AccelerationDescriptorBinding> getDescriptorBindings() const override;
+
+    std::vector<VkDescriptorPoolSize> getDescriptorPoolSizes(
+        uint32_t setCount
+    ) const override;
+
+    void writeDescriptorSet(
+        VkDevice device,
+        VkDescriptorSet set,
+        uint32_t frame
+    ) override;
 
     // get
 
     TLAS& getTLAS() { return tlas; }
 
     const TLAS& getTLAS() const { return tlas; }
-
-    AccelerationStructureGPU* getBLASBuffer() { return blasBuffer; }
-    AccelerationStructureGPU* getBLASInstanceBuffer() { return blasInstanceBuffer; }
-    AccelerationStructureGPU* getTLASGPU() { return tlasGPU; }
-    AccelerationStructureGPU* getTLASInstanceGPU() { return tlasInstanceGPU; }
-
-    // Debug
-
-    template<typename NodeType>
-    static void printBVH(
-        const std::vector<NodeType>& nodes,
-        uint32_t index = 0
-    );
-
-    static void printBLAS(
-        const BLAS& blas
-    );
-
-
-    static void printTLAS(
-        const TLAS& tlas
-    );
-
-    template<typename T>
-    static void printRawBytes(
-        const T& value
-    );
-
-    template<typename T>
-    static void printVectorRawBytes(
-        const std::vector<T>& values
-    );
 };
 
 // =========================================================
 // constructor and destructor
 // =========================================================
 
-template<
-    typename TLBuilderType,
-    typename BLBuilderType
->
-AccelerationStructureManager<
-    TLBuilderType,
-    BLBuilderType
->::AccelerationStructureManager(
+template<typename TLBuilderType, typename BLBuilderType>
+ShaderBvhBackend<TLBuilderType, BLBuilderType>::ShaderBvhBackend(
     BufferManager* bufferManager
 )
     : bufferManager(bufferManager)
@@ -182,8 +157,7 @@ AccelerationStructureManager<
     if (!bufferManager)
     {
         throw std::invalid_argument(
-            "AccelerationStructureManager: "
-            "bufferManager is null"
+            "ShaderBvhBackend: bufferManager is null"
         );
     }
 
@@ -224,7 +198,7 @@ AccelerationStructureManager<
 
     bufferManager->allocateBufferMemory(blasInstanceBuffer->buffer, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, blasInstanceBuffer->memory, true);
 
-    if (vkBindBufferMemory( device, blasInstanceBuffer->buffer, blasInstanceBuffer->memory, 0) != VK_SUCCESS)
+    if (vkBindBufferMemory(device, blasInstanceBuffer->buffer, blasInstanceBuffer->memory, 0) != VK_SUCCESS)
         throw std::runtime_error("failed to bind BLAS instance buffer memory!");
 
     blasInstanceBuffer->address = bufferManager->getBufferDeviceAddress(blasInstanceBuffer->buffer);
@@ -252,7 +226,7 @@ AccelerationStructureManager<
 
     bufferManager->createBuffer(
         static_cast<VkDeviceSize>(TLAS_INSTANCE_CAPACITY) * sizeof(TLASInstanceGPU),
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
         tlasInstanceGPU->buffer
     );
 
@@ -264,17 +238,10 @@ AccelerationStructureManager<
     tlasInstanceGPU->address = bufferManager->getBufferDeviceAddress(tlasInstanceGPU->buffer);
 }
 
-template<
-    typename TLBuilderType,
-    typename BLBuilderType
->
-AccelerationStructureManager<
-    TLBuilderType,
-    BLBuilderType
->::~AccelerationStructureManager()
+template<typename TLBuilderType, typename BLBuilderType>
+ShaderBvhBackend<TLBuilderType, BLBuilderType>::~ShaderBvhBackend()
 {
-    VkDevice device =
-        bufferManager->getDevice();
+    VkDevice device = bufferManager->getDevice();
 
     if (blasBuffer)
     {
@@ -306,40 +273,24 @@ AccelerationStructureManager<
 }
 
 // =========================================================
-// getBLAS
+// BLAS
 // =========================================================
 
-template<
-    typename TLBuilderType,
-    typename BLBuilderType
->
-auto AccelerationStructureManager<
-    TLBuilderType,
-    BLBuilderType
->::getBLAS(
+template<typename TLBuilderType, typename BLBuilderType>
+BLASHandle ShaderBvhBackend<TLBuilderType, BLBuilderType>::getBLAS(
     const SubMeshKey& key
-) const -> std::shared_ptr<BLAS>
+) const
 {
     auto it = blasMap.find(key);
 
     if (it == blasMap.end())
-        return nullptr;
+        return INVALID_BLAS;
 
     return it->second;
 }
 
-// =========================================================
-// createBLASes
-// =========================================================
-
-template<
-    typename TLBuilderType,
-    typename BLBuilderType
->
-void AccelerationStructureManager<
-    TLBuilderType,
-    BLBuilderType
->::createBLASes(
+template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::createBLASes(
     AssetHandle asset,
     uint64_t vertexAddress,
     uint64_t indexAddress,
@@ -374,39 +325,60 @@ void AccelerationStructureManager<
         if (blas->nodes.empty())
         {
             throw std::runtime_error(
-                "AccelerationStructureManager: BLAS of submesh " +
+                "ShaderBvhBackend: BLAS of submesh " +
                 std::to_string(i) + " contains no nodes"
             );
         }
 
-        blas->index = static_cast<uint32_t>(blases.size());
+        const BLASHandle handle = static_cast<BLASHandle>(blases.size());
+
+        blas->index = handle;
 
         BLASEntry entry;
-        entry.blas = blas;
+        entry.blas = std::move(blas);
         entry.gpu.vertexAddress = vertexAddress;
         entry.gpu.indexAddress = indexAddress;
         entry.gpu.materialIndex = subMeshes[i].materialIndex;
 
         blases.emplace_back(std::move(entry));
-        blasMap.emplace(key, std::move(blas));
+        blasMap.emplace(key, handle);
     }
 
     uploadBLAS();
 }
 
 // =========================================================
-// recreateTLAS
+// TLAS
 // =========================================================
 
-template<
-    typename TLBuilderType,
-    typename BLBuilderType
->
-void
-AccelerationStructureManager<
-    TLBuilderType,
-    BLBuilderType
->::recreateTLAS(
+template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::updateTLAS(
+    uint32_t /*frame*/,
+    const std::vector<AccelerationInstance>& instances
+)
+{
+    std::vector<TLASBuildInput> inputs;
+    inputs.reserve(instances.size());
+
+    for (const AccelerationInstance& instance : instances)
+    {
+        if (instance.blas >= blases.size())
+            throw std::runtime_error("ShaderBvhBackend: instance refers to an invalid BLAS");
+
+        TLASBuildInput input{};
+        input.bounds = transformAABB(blases[instance.blas].blas->getBounds(), instance.transform);
+        input.inverseTransform = glm::inverse(instance.transform);
+        input.blasIndex = instance.blas;
+        input.submeshIndex = instance.submeshIndex;
+
+        inputs.emplace_back(input);
+    }
+
+    buildTLAS(inputs);
+}
+
+template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::buildTLAS(
     const std::vector<TLASBuildInput>& inputs
 )
 {
@@ -420,14 +392,6 @@ AccelerationStructureManager<
 
         return;
     }
-
-    #ifndef NDEBUG
-    for (const TLASBuildInput& input : inputs)
-    {
-        if (input.blasIndex >= blases.size())
-            throw std::runtime_error("TLAS input contains invalid BLAS index");
-    }
-    #endif
 
     // Shared part: the tree and the instances (what the server builds too).
     TLASInstanceBuilder<TLBuilderType>::build(
@@ -467,15 +431,8 @@ AccelerationStructureManager<
 // upload
 // =========================================================
 
-template<
-    typename TLBuilderType,
-    typename BLBuilderType
->
-void
-AccelerationStructureManager<
-    TLBuilderType,
-    BLBuilderType
->::uploadBLAS()
+template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::uploadBLAS()
 {
     if (uploadedBLASCount >= blases.size())
         return;
@@ -484,11 +441,7 @@ AccelerationStructureManager<
 
     uint32_t instanceOffset = blasInstanceCount;
 
-    for (
-        uint32_t i = uploadedBLASCount;
-        i < blases.size();
-        ++i
-    )
+    for (uint32_t i = uploadedBLASCount; i < blases.size(); ++i)
     {
         BLAS& blas = *blases[i].blas;
         BLASGpuInfo& gpu = blases[i].gpu;
@@ -503,7 +456,7 @@ AccelerationStructureManager<
             nodeOffset + gpu.nodeCount > BLAS_NODE_CAPACITY ||
             instanceOffset + gpu.instanceCount > BLAS_INSTANCE_CAPACITY
         ) {
-            throw std::runtime_error("AccelerationStructureManager: BLAS buffer capacity exceeded");
+            throw std::runtime_error("ShaderBvhBackend: BLAS buffer capacity exceeded");
         }
 
         nodeOffset += gpu.nodeCount;
@@ -511,41 +464,21 @@ AccelerationStructureManager<
 
         if (!blas.nodes.empty())
         {
-            VkDeviceSize offset =
-                static_cast<VkDeviceSize>(
-                    gpu.nodeOffset
-                ) * sizeof(BLNodeType);
-
-            VkDeviceSize size =
-                static_cast<VkDeviceSize>(
-                    blas.nodes.size()
-                ) * sizeof(BLNodeType);
-
             bufferManager->uploadBuffer(
                 blasBuffer->buffer,
                 blas.nodes.data(),
-                size,
-                offset
+                static_cast<VkDeviceSize>(blas.nodes.size()) * sizeof(BLNodeType),
+                static_cast<VkDeviceSize>(gpu.nodeOffset) * sizeof(BLNodeType)
             );
         }
 
         if (!blas.instances.empty())
         {
-            VkDeviceSize offset =
-                static_cast<VkDeviceSize>(
-                    gpu.instanceOffset
-                ) * sizeof(BLASInstance);
-
-            VkDeviceSize size =
-                static_cast<VkDeviceSize>(
-                    blas.instances.size()
-                ) * sizeof(BLASInstance);
-
             bufferManager->uploadBuffer(
                 blasInstanceBuffer->buffer,
                 blas.instances.data(),
-                size,
-                offset
+                static_cast<VkDeviceSize>(blas.instances.size()) * sizeof(BLASInstance),
+                static_cast<VkDeviceSize>(gpu.instanceOffset) * sizeof(BLASInstance)
             );
         }
     }
@@ -557,16 +490,8 @@ AccelerationStructureManager<
     uploadedBLASCount = static_cast<uint32_t>(blases.size());
 }
 
-
-template<
-    typename TLBuilderType,
-    typename BLBuilderType
->
-void
-AccelerationStructureManager<
-    TLBuilderType,
-    BLBuilderType
->::uploadTLAS(
+template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::uploadTLAS(
     const std::vector<TLASInstanceGPU>& gpuInstances
 )
 {
@@ -574,36 +499,88 @@ AccelerationStructureManager<
         tlas.nodes.size() > TLAS_NODE_CAPACITY ||
         gpuInstances.size() > TLAS_INSTANCE_CAPACITY
     ) {
-        throw std::runtime_error("AccelerationStructureManager: TLAS buffer capacity exceeded");
+        throw std::runtime_error("ShaderBvhBackend: TLAS buffer capacity exceeded");
     }
 
     if (!tlas.nodes.empty())
     {
-        VkDeviceSize size =
-            static_cast<VkDeviceSize>(
-                tlas.nodes.size()
-            ) * sizeof(TLNodeType);
-
         bufferManager->uploadBuffer(
             tlasGPU->buffer,
             tlas.nodes.data(),
-            size,
+            static_cast<VkDeviceSize>(tlas.nodes.size()) * sizeof(TLNodeType),
             0
         );
     }
 
     if (!gpuInstances.empty())
     {
-        VkDeviceSize size =
-            static_cast<VkDeviceSize>(
-                gpuInstances.size()
-            ) * sizeof(TLASInstanceGPU);
-
         bufferManager->uploadBuffer(
             tlasInstanceGPU->buffer,
             gpuInstances.data(),
-            size,
+            static_cast<VkDeviceSize>(gpuInstances.size()) * sizeof(TLASInstanceGPU),
             0
         );
     }
+}
+
+// =========================================================
+// descriptors (bindings 1 to 4 of the global set)
+// =========================================================
+
+template<typename TLBuilderType, typename BLBuilderType>
+std::vector<AccelerationDescriptorBinding>
+ShaderBvhBackend<TLBuilderType, BLBuilderType>::getDescriptorBindings() const
+{
+    return {
+        { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_FRAGMENT_BIT }, // BLAS nodes
+        { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_FRAGMENT_BIT }, // BLAS instances
+        { 3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_FRAGMENT_BIT }, // TLAS nodes
+        { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_FRAGMENT_BIT }  // TLAS instances
+    };
+}
+
+template<typename TLBuilderType, typename BLBuilderType>
+std::vector<VkDescriptorPoolSize>
+ShaderBvhBackend<TLBuilderType, BLBuilderType>::getDescriptorPoolSizes(
+    uint32_t setCount
+) const
+{
+    return {
+        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, setCount * 4 }
+    };
+}
+
+template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::writeDescriptorSet(
+    VkDevice device,
+    VkDescriptorSet set,
+    uint32_t /*frame*/
+)
+{
+    const std::array<VkDescriptorBufferInfo, 4> infos = {{
+        { blasBuffer->buffer, 0, VK_WHOLE_SIZE },
+        { blasInstanceBuffer->buffer, 0, VK_WHOLE_SIZE },
+        { tlasGPU->buffer, 0, VK_WHOLE_SIZE },
+        { tlasInstanceGPU->buffer, 0, VK_WHOLE_SIZE }
+    }};
+
+    std::array<VkWriteDescriptorSet, 4> writes{};
+
+    for (uint32_t i = 0; i < writes.size(); ++i)
+    {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = set;
+        writes[i].dstBinding = i + 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[i].descriptorCount = 1;
+        writes[i].pBufferInfo = &infos[i];
+    }
+
+    vkUpdateDescriptorSets(
+        device,
+        static_cast<uint32_t>(writes.size()),
+        writes.data(),
+        0,
+        nullptr
+    );
 }

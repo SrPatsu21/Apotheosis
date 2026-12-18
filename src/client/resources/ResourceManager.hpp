@@ -5,14 +5,13 @@
 #include <string>
 
 #include "mesh/Mesh.hpp"
-#include "../../common/assets/AssimpModelLoader.hpp"
 
 #include "material/MaterialManager.hpp"
 
 #include "texture/TextureManager.hpp"
 #include "texture/SamplerManager.hpp"
 
-#include "../raytracing/shader_bvh/AccelerationStructureManager.hpp"
+#include "../raytracing/AccelerationStructureManager.hpp"
 #include "common/accel/config/accelerationStructureConfig.hpp"
 
 #include "common/assets/AssetStore.hpp"
@@ -31,7 +30,7 @@ private:
     TextureManager textureManager;
     MaterialManager materialManager;
 
-    AccelerationStructureManager<DefaultTLASBuilder, DefaultBLASBuilder>* accelerationStructureManager;
+    AccelerationStructureManager* accelerationStructureManager;
 
     // TODO: Models are never unloaded individually (removing one costs more than
     // keeping it). Replace the weak_ptr map and CleanupMaps() with plain owning
@@ -44,7 +43,8 @@ public:
     ResourceManager(
         VkPhysicalDevice physicalDevice,
         VkDevice device,
-        BufferManager* bufferManager
+        BufferManager* bufferManager,
+        const Config::ConfigTable& config
     );
 
     ~ResourceManager();
@@ -65,7 +65,7 @@ public:
 
     MaterialManager* getMaterialManager(){ return &materialManager; }
 
-    AccelerationStructureManager<DefaultTLASBuilder, DefaultBLASBuilder>* getAccelerationStructureManager(){
+    AccelerationStructureManager* getAccelerationStructureManager(){
         return accelerationStructureManager;
     }
 

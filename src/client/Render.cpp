@@ -7,6 +7,7 @@
 #include "render/frame_buffer/GBufferFramebufferProvider.hpp"
 #include "render/frame_buffer/DeferredLightingFramebufferProvider.hpp"
 #include "render/frame_buffer/CompositeFramebufferProvider.hpp"
+#include "raytracing/RayTracingSelector.hpp"
 
 #include <chrono>
 
@@ -179,10 +180,10 @@ void Render::createCoreVulkan(){
 
 void Render::configureRayTracing()
 {
-    [[maybe_unused]] const bool hardware = coreVulkan->isHardwareRayTracingEnabled();
+    const bool hardware = coreVulkan->isHardwareRayTracingEnabled();
 
     // TODO: select Hardware here once HardwareRtBackend exists.
-    config.rayTracing.backend = Config::RayTracingBackend::ShaderBVH;
+    config.rayTracing.backend = RayTracingSelector::select(config, *coreVulkan);
 
     #ifndef NDEBUG
         std::cout << "Hardware ray query: "
@@ -223,17 +224,15 @@ void Render::createDescriptorManagers(){
     resourceManager = new ResourceManager(
         coreVulkan->getPhysicalDevice(),
         coreVulkan->getDevice(),
-        bufferManager
+        bufferManager,
+        config
     );
 
     auto accelerationStructureManager = resourceManager->getAccelerationStructureManager();
     globalDescriptorManager = new GlobalDescriptorManager(
         coreVulkan->getDevice(),
         this->cameraBufferManager,
-        accelerationStructureManager->getBLASBuffer(),
-        accelerationStructureManager->getBLASInstanceBuffer(),
-        accelerationStructureManager->getTLASGPU(),
-        accelerationStructureManager->getTLASInstanceGPU(),
+        resourceManager->getAccelerationStructureManager(),
         Render::MAX_FRAMES_IN_FLIGHT
     );
 
@@ -679,7 +678,7 @@ void Render::updateInstances(
     this->lightInstanceManager->update(currentFrame);
 
     // TLAS
-    renderInstanceManager->rebuildTLAS();
+    renderInstanceManager->rebuildTLAS(currentFrame);
 }
 
 void Render::drawFrame(){

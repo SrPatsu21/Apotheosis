@@ -1,11 +1,13 @@
 #include "ResourceManager.hpp"
+#include "../../common/assets/AssimpModelLoader.hpp"
 
 #include <stdexcept>
 
 ResourceManager::ResourceManager(
     VkPhysicalDevice physicalDevice,
     VkDevice device,
-    BufferManager* bufferManager
+    BufferManager* bufferManager,
+    const Config::ConfigTable& config
 ) :
     physicalDevice(physicalDevice),
     device(device),
@@ -26,11 +28,10 @@ ResourceManager::ResourceManager(
         1024
     )
 {
-    accelerationStructureManager =
-        new AccelerationStructureManager<
-            DefaultTLASBuilder,
-            DefaultBLASBuilder
-        >(bufferManager);
+    accelerationStructureManager = new AccelerationStructureManager(
+        config,
+        bufferManager
+    );
 }
 
 std::shared_ptr<Mesh> ResourceManager::getMesh(
