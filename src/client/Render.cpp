@@ -124,6 +124,8 @@ void Render::initVulkan(){
     //* Core Vulkan
     createCoreVulkan();
 
+    configureRayTracing();
+
     // Create swapchain
     createSwapchain();
 
@@ -173,6 +175,20 @@ void Render::createCoreVulkan(){
         coreVulkan->getGraphicsQueue(),
         coreVulkan->getGraphicsQueueFamilyIndices().graphicsFamily.value()
     );
+}
+
+void Render::configureRayTracing()
+{
+    [[maybe_unused]] const bool hardware = coreVulkan->isHardwareRayTracingEnabled();
+
+    // TODO: select Hardware here once HardwareRtBackend exists.
+    config.rayTracing.backend = Config::RayTracingBackend::ShaderBVH;
+
+    #ifndef NDEBUG
+        std::cout << "Hardware ray query: "
+                << (hardware ? "available" : "not available")
+                << " | ray tracing backend: ShaderBVH" << std::endl;
+    #endif
 }
 
 void Render::createSwapchain(){

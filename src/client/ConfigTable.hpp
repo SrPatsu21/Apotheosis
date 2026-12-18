@@ -10,6 +10,18 @@ namespace Config
         Area = 1U
     };
 
+    // How rays are traced. Only meaningful when LightingBits::RayTracing is set.
+    enum class RayTracingBackend : uint32_t
+    {
+        // BVH built on the CPU and traversed in the fragment shader.
+        // Needs nothing beyond Vulkan 1.2.
+        ShaderBVH = 0U,
+
+        // Native acceleration structures and ray queries
+        // (VK_KHR_acceleration_structure + VK_KHR_ray_query).
+        Hardware = 1U
+    };
+
     enum RenderBits : uint64_t
     {
         // Geometry / Deferred
@@ -24,6 +36,8 @@ namespace Config
     {
         Shadows = 1ull << 0,
         SSAO    = 1ull << 1,
+
+        // Shadows are traced with rays; RayTracingConfig::backend says how.
         RayTracing = 1ull << 2
     };
 
@@ -71,6 +85,14 @@ namespace Config
     };
 
 
+    struct RayTracingConfig
+    {
+        // Set by the engine after the driver is identified (see
+        // Render::configureRayTracing); the managers and the pipelines read it.
+        RayTracingBackend backend = RayTracingBackend::ShaderBVH;
+    };
+
+
     class ConfigTable
     {
     public:
@@ -78,6 +100,7 @@ namespace Config
         RenderConfig render;
         LightingConfig lighting;
         PostConfig post;
+        RayTracingConfig rayTracing;
 
     public:
 

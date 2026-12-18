@@ -104,6 +104,8 @@ private:
     void createGraphicsPipelineObjects();
     void createSyncObjects();
 
+    void configureRayTracing();
+
     void initImagesInFlight(uint32_t swapchainImageCount);
 
     void updateInstances(
