@@ -228,11 +228,11 @@ void Render::createDescriptorManagers(){
         config
     );
 
-    auto accelerationStructureManager = resourceManager->getAccelerationStructureManager();
+    auto accelerationStructureManager = resourceManager->getAccelerationBackend();
     globalDescriptorManager = new GlobalDescriptorManager(
         coreVulkan->getDevice(),
         this->cameraBufferManager,
-        resourceManager->getAccelerationStructureManager(),
+        accelerationStructureManager,
         Render::MAX_FRAMES_IN_FLIGHT
     );
 

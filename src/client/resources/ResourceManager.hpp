@@ -11,8 +11,9 @@
 #include "texture/TextureManager.hpp"
 #include "texture/SamplerManager.hpp"
 
-#include "../raytracing/AccelerationStructureManager.hpp"
+#include "../raytracing/IAccelerationBackend.hpp"
 #include "common/accel/config/accelerationStructureConfig.hpp"
+#include "../ConfigTable.hpp"
 
 #include "common/assets/AssetStore.hpp"
 
@@ -30,7 +31,7 @@ private:
     TextureManager textureManager;
     MaterialManager materialManager;
 
-    AccelerationStructureManager* accelerationStructureManager;
+    std::unique_ptr<IAccelerationBackend> accelerationBackend;
 
     // TODO: Models are never unloaded individually (removing one costs more than
     // keeping it). Replace the weak_ptr map and CleanupMaps() with plain owning
@@ -65,8 +66,8 @@ public:
 
     MaterialManager* getMaterialManager(){ return &materialManager; }
 
-    AccelerationStructureManager* getAccelerationStructureManager(){
-        return accelerationStructureManager;
+    IAccelerationBackend* getAccelerationBackend() {
+        return accelerationBackend.get();
     }
 
     template<typename Map>

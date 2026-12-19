@@ -5,7 +5,7 @@
 #include "instance/RenderInstance.hpp"
 #include "../render/RenderBatch.hpp"
 #include "../render/GraphicsPipelineManager.hpp"
-#include "../raytracing/AccelerationStructureManager.hpp"
+#include "../raytracing/AccelerationBackendFactory.hpp"
 #include "../render/BatchKey.hpp"
 #include "instance/RenderInstanceRegistration.hpp"
 

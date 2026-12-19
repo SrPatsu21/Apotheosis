@@ -125,7 +125,7 @@ void RenderInstanceManager::addInstance(
             auto batch = std::make_unique<RenderBatch>(key);
             auto* batchPtr = batch.get();
 
-            const BLASHandle blas = resourceManager->getAccelerationStructureManager()->getBLAS(
+            const BLASHandle blas = resourceManager->getAccelerationBackend()->getBLAS(
                     SubMeshKey{ mesh->getAssetHandle(), key.subMeshIndex }
                 );
 
@@ -264,7 +264,7 @@ void RenderInstanceManager::rebuildTLAS(uint32_t frame)
         }
     }
 
-    resourceManager->getAccelerationStructureManager()->updateTLAS(frame, list);
+    resourceManager->getAccelerationBackend()->updateTLAS(frame, list);
 }
 // ========================
 // BatchKey helpers

@@ -1,5 +1,6 @@
 #include "ResourceManager.hpp"
 #include "../../common/assets/AssimpModelLoader.hpp"
+#include "../raytracing/AccelerationBackendFactory.hpp"
 
 #include <stdexcept>
 
@@ -28,7 +29,7 @@ ResourceManager::ResourceManager(
         1024
     )
 {
-    accelerationStructureManager = new AccelerationStructureManager(
+    accelerationBackend = AccelerationBackendFactory::create(
         config,
         bufferManager
     );
@@ -108,7 +109,7 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
 
     mesh->setSubMeshes(importData.subMeshes);
 
-    accelerationStructureManager->createBLASes(
+    accelerationBackend->createBLASes(
         asset,
         mesh->getVertexDeviceAddress(),
         mesh->getIndexDeviceAddress(),
@@ -122,5 +123,5 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
 }
 
 ResourceManager::~ResourceManager(){
-    delete accelerationStructureManager;
+    accelerationBackend.reset();
 }

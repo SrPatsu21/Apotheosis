@@ -27,7 +27,7 @@ GlobalDescriptorManager::GlobalDescriptorManager(
     // Layout (set 0)
     // ============================================================
 
-    std::vector<VkDescriptorSetLayoutBinding> bindings(accelerationBackend->getDescriptorBindings().size() + 1);
+    std::vector<VkDescriptorSetLayoutBinding> bindings;
 
     // binding 0 - Global camera UBO
     VkDescriptorSetLayoutBinding cameraBinding{};
