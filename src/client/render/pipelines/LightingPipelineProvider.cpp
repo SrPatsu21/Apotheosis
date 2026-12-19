@@ -24,10 +24,16 @@ void LightingPipelineProvider::createPipelines(
         }
     #endif
 
+    // Same pipeline and flags in both cases; only the fragment shader differs.
+    const char* fragmentShader =
+        ctx.config->rayTracing.backend == Config::RayTracingBackend::Hardware
+            ? "shaders/deferred_lighting_rayquery.frag.glsl.spv"
+            : "shaders/deferred_lighting.frag.glsl.spv";
+
     ShaderLoader shader(
         ctx.device,
         "shaders/deferred_lighting.vert.glsl.spv",
-        "shaders/deferred_lighting.frag.glsl.spv"
+        fragmentShader
     );
     VkPipelineShaderStageCreateInfo shaderStages[2];
     GraphicsPipelineHelper::createVertexStage(
