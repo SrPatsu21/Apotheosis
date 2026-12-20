@@ -16,6 +16,7 @@
 #include "../ConfigTable.hpp"
 
 #include "common/assets/AssetStore.hpp"
+#include "common/assets/MeshImportData.hpp"
 
 class ResourceManager
 {
@@ -37,11 +38,9 @@ private:
     // those buffers, so they need the acceleration-structure input usage.
     VkBufferUsageFlags meshBufferUsage = 0;
 
-    // TODO: Models are never unloaded individually (removing one costs more than
-    // keeping it). Replace the weak_ptr map and CleanupMaps() with plain owning
-    // storage plus a single clear-all path, and make the acceleration manager
-    // reset its offsets and counters on clear.
-    std::unordered_map<AssetHandle, std::weak_ptr<Mesh>> meshes;
+    // The manager keeps every mesh alive until clear(). Batches may also hold a
+    // shared_ptr. Unloading a single mesh is not supported.
+    std::unordered_map<AssetHandle, std::shared_ptr<Mesh>> meshes;
 
 public:
 
@@ -58,11 +57,11 @@ public:
             return bufferManager;
     };
 
-    // TODO: getMesh does too much (import, GPU upload, materials, material index
-    // remapping, BLAS creation). Split it into stages.
-    // TODO: The Mesh is created before its SubMeshes get their final material
-    // indices (two-phase init through setSubMeshes). Remap before constructing it.
     std::shared_ptr<Mesh> getMesh(const std::string& assetId);
+
+    // Drops every loaded mesh and resets the acceleration backend. A mesh that
+    // a caller still holds has no BLAS after this.
+    void clear();
 
     AssetStore& getAssetStore() { return assetStore; }
 
@@ -74,13 +73,10 @@ public:
         return accelerationBackend.get();
     }
 
-    template<typename Map>
-    void CleanupMap(Map& map)
-    {
-        std::erase_if(map, [](const auto& item) {
-            return item.second.expired();
-        });
-    }
+private:
 
-    void CleanupMaps();
+    std::vector<uint32_t> createMaterials(
+        AssetHandle asset,
+        const MeshImportData& importData
+    );
 };

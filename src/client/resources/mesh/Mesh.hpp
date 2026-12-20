@@ -40,15 +40,6 @@ public:
     Mesh(Mesh&&) noexcept = delete;
     Mesh& operator=(Mesh&&) noexcept = delete;
 
-    // TODO: Two-phase initialization. Pass final SubMeshes to the constructor and
-    // remove this setter.
-    void setSubMeshes(
-        const std::vector<SubMesh>& subMeshes
-    )
-    {
-        this->subMeshes = subMeshes;
-    }
-
     VkBuffer getIndexBuffer() const { return indexBufferManager->getIndexBuffer(); }
     VkBuffer getVertexBuffer() const { return vertexBufferManager->getVertexBuffer(); }
     const std::vector<SubMesh>& getSubMeshes() const { return subMeshes; }

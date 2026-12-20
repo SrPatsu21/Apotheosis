@@ -49,6 +49,8 @@ public:
         const SubMeshKey& key
     ) const override;
 
+    void clear() override;
+
     void updateTLAS(
         uint32_t frame,
         const std::vector<AccelerationInstance>& instances

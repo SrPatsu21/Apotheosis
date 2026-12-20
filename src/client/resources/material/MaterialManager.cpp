@@ -83,13 +83,13 @@ MaterialManager::~MaterialManager()
 }
 
 uint32_t MaterialManager::createMaterial(
-    Mesh* mesh,
+    AssetHandle asset,
     uint32_t aiMaterialIndex,
     const MaterialData& material
 )
 {
     MaterialKey key{
-        mesh,
+        asset,
         aiMaterialIndex
     };
 

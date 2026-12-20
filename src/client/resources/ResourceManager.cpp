@@ -4,6 +4,27 @@
 
 #include <stdexcept>
 
+namespace
+{
+    std::vector<SubMesh> remapSubMeshes(
+        const MeshImportData& importData,
+        const std::vector<uint32_t>& materialIndices
+    )
+    {
+        std::vector<SubMesh> subMeshes = importData.subMeshes;
+
+        for (SubMesh& subMesh : subMeshes)
+        {
+            if (subMesh.materialIndex >= materialIndices.size())
+                throw std::runtime_error("Invalid material index in imported SubMesh");
+
+            subMesh.materialIndex = materialIndices[subMesh.materialIndex];
+        }
+
+        return subMeshes;
+    }
+}
+
 ResourceManager::ResourceManager(
     VkPhysicalDevice physicalDevice,
     VkDevice device,
@@ -39,40 +60,16 @@ ResourceManager::ResourceManager(
         meshBufferUsage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
 }
 
-std::shared_ptr<Mesh> ResourceManager::getMesh(
-    const std::string& assetId
+std::vector<uint32_t> ResourceManager::createMaterials(
+    AssetHandle asset,
+    const MeshImportData& importData
 )
 {
-    const AssetHandle asset = assetStore.resolve(assetId);
+    std::vector<uint32_t> materialIndices(importData.materials.size());
 
-    auto [it, inserted] = meshes.try_emplace(asset);
-
-    if (!inserted)
+    for (uint32_t i = 0; i < importData.materials.size(); ++i)
     {
-        if (auto mesh = it->second.lock())
-            return mesh;
-    }
-
-    MeshImportData importData =
-        AssimpModelLoader::load(assetStore.modelPathOf(asset).string());
-
-    std::shared_ptr<Mesh> mesh =
-        std::make_shared<Mesh>(
-            device,
-            bufferManager,
-            importData.vertices,
-            importData.indices,
-            importData.subMeshes,
-            asset,
-            meshBufferUsage
-        );
-
-    std::vector<uint32_t> materialIndices;
-    materialIndices.resize(importData.materials.size());
-
-    for (uint32_t i = 0; i < importData.materials.size(); i++)
-    {
-        const auto& materialData = importData.materials[i];
+        const MaterialImportData& materialData = importData.materials[i];
 
         MaterialData material{};
 
@@ -95,24 +92,39 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
 
         materialIndices[i] =
             materialManager.createMaterial(
-                mesh.get(),
+                asset,
                 i,
                 material
             );
     }
 
-    for (uint32_t i = 0; i < importData.subMeshes.size(); i++)
-    {
-        uint32_t assimpMaterialIndex = importData.subMeshes[i].materialIndex;
+    return materialIndices;
+}
 
-        if (assimpMaterialIndex >= materialIndices.size())
-            throw std::runtime_error("Invalid material index in imported SubMesh");
+std::shared_ptr<Mesh> ResourceManager::getMesh(
+    const std::string& assetId
+)
+{
+    const AssetHandle asset = assetStore.resolve(assetId);
 
-        importData.subMeshes[i].materialIndex = materialIndices[assimpMaterialIndex];
-    }
+    if (const auto found = meshes.find(asset); found != meshes.end())
+        return found->second;
 
+    const MeshImportData importData =
+        AssimpModelLoader::load(assetStore.modelPathOf(asset).string());
 
-    mesh->setSubMeshes(importData.subMeshes);
+    const std::vector<uint32_t> materialIndices = createMaterials(asset, importData);
+    const std::vector<SubMesh> subMeshes = remapSubMeshes(importData, materialIndices);
+
+    const std::shared_ptr<Mesh> mesh = std::make_shared<Mesh>(
+        device,
+        bufferManager,
+        importData.vertices,
+        importData.indices,
+        subMeshes,
+        asset,
+        meshBufferUsage
+    );
 
     accelerationBackend->createBLASes(
         asset,
@@ -122,11 +134,24 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
         importData.indices,
         mesh->getSubMeshes()
     );
-    meshes[asset] = mesh;
+
+    meshes.emplace(asset, mesh);
 
     return mesh;
 }
 
-ResourceManager::~ResourceManager(){
-    accelerationBackend.reset();
+void ResourceManager::clear()
+{
+    // BLAS objects still name the mesh buffers. Wait, drop the BLAS, then the meshes.
+    vkDeviceWaitIdle(device);
+
+    if (accelerationBackend)
+        accelerationBackend->clear();
+
+    meshes.clear();
+}
+
+ResourceManager::~ResourceManager()
+{
+    clear();
 }

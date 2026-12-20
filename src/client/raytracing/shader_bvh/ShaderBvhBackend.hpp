@@ -120,6 +120,8 @@ public:
         const SubMeshKey& key
     ) const override;
 
+    void clear() override;
+
     void updateTLAS(
         uint32_t frame,
         const std::vector<AccelerationInstance>& instances
@@ -293,6 +295,18 @@ BLASHandle ShaderBvhBackend<TLBuilderType, BLBuilderType>::getBLAS(
         return INVALID_BLAS;
 
     return it->second;
+}
+
+template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::clear()
+{
+    blases.clear();
+    blasMap.clear();
+    tlas.clear();
+
+    uploadedBLASCount = 0;
+    blasNodeCount = 0;
+    blasInstanceCount = 0;
 }
 
 template<typename TLBuilderType, typename BLBuilderType>

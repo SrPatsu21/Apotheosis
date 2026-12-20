@@ -68,6 +68,11 @@ public:
         const SubMeshKey& key
     ) const = 0;
 
+    /// Drops every BLAS and resets build offsets and counters. Capacity
+    /// buffers stay allocated. The caller waits until the GPU is finished
+    /// with them.
+    virtual void clear() = 0;
+
     /// Rebuilds the TLAS for this frame in flight.
     virtual void updateTLAS(
         uint32_t frame,

@@ -50,9 +50,14 @@ HardwareRtBackend::HardwareRtBackend(
 
 HardwareRtBackend::~HardwareRtBackend()
 {
+    clear();
+
     for (FrameResources& frame : frames)
         destroyFrame(frame);
+}
 
+void HardwareRtBackend::clear()
+{
     for (BLASEntry& entry : blases)
     {
         if (entry.handle != VK_NULL_HANDLE)
@@ -64,6 +69,14 @@ HardwareRtBackend::~HardwareRtBackend()
         if (entry.memory != VK_NULL_HANDLE)
             vkFreeMemory(device, entry.memory, nullptr);
     }
+
+    blases.clear();
+    blasMap.clear();
+
+    // The TLAS objects stay (descriptors point at them). A later recordBuild
+    // rebuilds them; until then they must not reference the BLAS just freed.
+    for (FrameResources& frame : frames)
+        frame.instanceCount = 0;
 }
 
 // =========================================================
