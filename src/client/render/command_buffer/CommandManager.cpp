@@ -328,6 +328,7 @@ void CommandManager::recordCommandBuffer(
     TransparentGBufferDescriptorManager* transparentGBufferDescriptorManager,
     MaterialManager* materialManager,
     LightInstanceManager* lightInstanceManager,
+    IAccelerationBackend* accelerationBackend,
     DeferredLightingDescriptorManager* deferredLightingDescriptorManager,
     const std::vector<ParticleData>& particlesData,
     const std::vector<IClearValueProvider*>& clearProviders,
@@ -343,6 +344,9 @@ void CommandManager::recordCommandBuffer(
 
     VkCommandBuffer cmd = commandBuffers[imageIndex];
     beginCommandBuffer(cmd);
+
+    // Before any render pass: the hardware backend builds the TLAS here.
+    accelerationBackend->recordBuild(cmd, currentFrame);
 
     VkDescriptorSet globalSet = globalDescriptorManager->getDescriptorSets()[currentFrame];
     std::vector<VkClearValue> clearValues;

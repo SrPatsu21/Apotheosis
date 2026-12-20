@@ -28,7 +28,8 @@ public:
         const std::vector<Vertex>& vertices,
         const std::vector<uint32_t>& indices,
         const std::vector<SubMesh>& subMeshes,
-        AssetHandle asset
+        AssetHandle asset,
+        VkBufferUsageFlags extraBufferUsage = 0
     );
 
     ~Mesh() = default;

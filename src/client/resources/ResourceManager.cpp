@@ -31,8 +31,12 @@ ResourceManager::ResourceManager(
 {
     accelerationBackend = AccelerationBackendFactory::create(
         config,
+        physicalDevice,
         bufferManager
     );
+
+    if (config.rayTracing.backend == Config::RayTracingBackend::Hardware)
+        meshBufferUsage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
 }
 
 std::shared_ptr<Mesh> ResourceManager::getMesh(
@@ -59,7 +63,8 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
             importData.vertices,
             importData.indices,
             importData.subMeshes,
-            asset
+            asset,
+            meshBufferUsage
         );
 
     std::vector<uint32_t> materialIndices;

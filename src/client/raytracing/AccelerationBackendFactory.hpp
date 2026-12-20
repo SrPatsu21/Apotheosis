@@ -17,6 +17,7 @@ public:
 
     static std::unique_ptr<IAccelerationBackend> create(
         const Config::ConfigTable& config,
+        VkPhysicalDevice physicalDevice,
         BufferManager* bufferManager
     );
 };

@@ -74,6 +74,14 @@ public:
         const std::vector<AccelerationInstance>& instances
     ) = 0;
 
+    /// Records, into the command buffer of the frame and outside any render
+    /// pass, the work the backend needs on the GPU before the shaders run (the
+    /// hardware backend builds the TLAS here; the shader BVH has nothing to do).
+    virtual void recordBuild(
+        VkCommandBuffer cmd,
+        uint32_t frame
+    ) = 0;
+
     // Descriptors (global set)
 
     virtual std::vector<AccelerationDescriptorBinding> getDescriptorBindings() const = 0;

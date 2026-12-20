@@ -4,12 +4,6 @@
 
 #include "vulkan_core/CoreVulkan.hpp"
 
-namespace
-{
-    // TODO: remove when HardwareRtBackend exists (5g.4).
-    constexpr bool HARDWARE_BACKEND_IMPLEMENTED = false;
-}
-
 Config::RayTracingBackend RayTracingSelector::select(
     const Config::ConfigTable& config,
     const CoreVulkan& coreVulkan
@@ -21,7 +15,7 @@ Config::RayTracingBackend RayTracingSelector::select(
 
     if (
         wantsRayTracing &&
-        HARDWARE_BACKEND_IMPLEMENTED &&
+        config.rayTracing.preferHardware &&
         coreVulkan.isHardwareRayTracingEnabled()
     )
     {

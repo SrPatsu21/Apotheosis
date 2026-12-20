@@ -33,6 +33,10 @@ private:
 
     std::unique_ptr<IAccelerationBackend> accelerationBackend;
 
+    // OR-ed into the mesh vertex and index buffers. Hardware BLAS builds read
+    // those buffers, so they need the acceleration-structure input usage.
+    VkBufferUsageFlags meshBufferUsage = 0;
+
     // TODO: Models are never unloaded individually (removing one costs more than
     // keeping it). Replace the weak_ptr map and CleanupMaps() with plain owning
     // storage plus a single clear-all path, and make the acceleration manager

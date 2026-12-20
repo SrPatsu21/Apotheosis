@@ -182,7 +182,6 @@ void Render::configureRayTracing()
 {
     const bool hardware = coreVulkan->isHardwareRayTracingEnabled();
 
-    // TODO: select Hardware here once HardwareRtBackend exists.
     config.rayTracing.backend = RayTracingSelector::select(config, *coreVulkan);
 
     #ifndef NDEBUG
@@ -604,6 +603,9 @@ void Render::updateInstances(
     double time,
     double deltaTime
 ){
+    // The per-frame buffers written below (camera, instances, TLAS) may still be in use by the GPU.
+    vkWaitForFences(coreVulkan->getDevice(), 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
+
     // Update UBOs for this frame
     {
         cameraBufferManager->updateCamera(
@@ -739,6 +741,7 @@ void Render::drawFrame(){
         transparentGBufferDescriptorManager,
         resourceManager->getMaterialManager(),
         lightInstanceManager,
+        resourceManager->getAccelerationBackend(),
         deferredLightingDescriptorManager,
         particlesData,
         {},

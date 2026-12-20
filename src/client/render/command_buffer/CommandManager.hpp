@@ -12,6 +12,7 @@
 #include "../buffers/TransparentGBufferDescriptorManager.hpp"
 #include "../buffers/DeferredLightingDescriptorManager.hpp"
 #include "../../scene/light/LightInstanceManager.hpp"
+#include "../../raytracing/IAccelerationBackend.hpp"
 #include <thread>
 
 class CommandManager {
@@ -164,6 +165,7 @@ public:
         TransparentGBufferDescriptorManager* transparentGBufferDescriptorManager,
         MaterialManager* materialManager,
         LightInstanceManager* lightInstanceManager,
+        IAccelerationBackend* accelerationBackend,
         DeferredLightingDescriptorManager* deferredLightingDescriptorManager,
         const std::vector<ParticleData>& particlesData,
         const std::vector<IClearValueProvider*>& clearProviders,

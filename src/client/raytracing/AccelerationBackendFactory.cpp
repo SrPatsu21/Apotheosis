@@ -6,9 +6,11 @@
 // backend is a template instantiated here with the configured builders.
 #include "common/accel/config/accelerationStructureConfig.hpp"
 #include "shader_bvh/ShaderBvhBackend.hpp"
+#include "hardware_rt/HardwareRtBackend.hpp"
 
 std::unique_ptr<IAccelerationBackend> AccelerationBackendFactory::create(
     const Config::ConfigTable& config,
+    VkPhysicalDevice physicalDevice,
     BufferManager* bufferManager
 )
 {
@@ -20,9 +22,9 @@ std::unique_ptr<IAccelerationBackend> AccelerationBackendFactory::create(
             >(bufferManager);
 
         case Config::RayTracingBackend::Hardware:
-            // TODO: HardwareRtBackend (5g.4).
-            throw std::runtime_error(
-                "AccelerationBackendFactory: the hardware backend is not implemented yet"
+            return std::make_unique<HardwareRtBackend>(
+                physicalDevice,
+                bufferManager
             );
     }
 

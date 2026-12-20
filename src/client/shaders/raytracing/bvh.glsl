@@ -15,6 +15,8 @@
 #error "TLAS_BVH_WIDTH must be defined"
 #endif
 
+#include "raytracing/geometry_access.glsl"
+
 struct AABB
 {
     vec4 boundsMin;
@@ -67,46 +69,6 @@ struct RayHit
     uint materialIndex;
     vec2 uv;
 };
-
-// =========================================================
-// Buffer references
-// =========================================================
-
-// Vertex layout in memory: 12 floats per vertex
-// pos(3) + normal(3) + tangent(4) + texCoord(2)
-
-layout(buffer_reference, std430)
-readonly buffer VertexBuffer
-{
-    float data[];
-};
-
-layout(buffer_reference, std430)
-readonly buffer IndexBuffer
-{
-    uint indices[];
-};
-
-vec3 loadVertexPosition(VertexBuffer vertices, uint vertexIndex)
-{
-    const uint base = vertexIndex * 12u;
-
-    return vec3(
-        vertices.data[base + 0u],
-        vertices.data[base + 1u],
-        vertices.data[base + 2u]
-    );
-}
-
-vec2 loadVertexTexCoord(VertexBuffer vertices, uint vertexIndex)
-{
-    const uint base = vertexIndex * 12u;
-
-    return vec2(
-        vertices.data[base + 10u],
-        vertices.data[base + 11u]
-    );
-}
 
 // =========================================================
 // Acceleration structure buffers (set 0)

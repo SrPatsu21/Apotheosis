@@ -17,7 +17,8 @@ public:
     VertexBufferManager(
         VkDevice device,
         BufferManager* bufferManager,
-        const std::vector<Vertex>& vertices
+        const std::vector<Vertex>& vertices,
+        VkBufferUsageFlags extraUsage = 0
     );
 
     VertexBufferManager(const VertexBufferManager&) = delete;

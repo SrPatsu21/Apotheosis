@@ -40,7 +40,7 @@ class ShaderBvhBackend final : public IAccelerationBackend
 {
 public:
 
-// TODO make an algoritm to set this values
+    // TODO make an algoritm to set this values
     static constexpr uint32_t BLAS_NODE_CAPACITY = 1000000;
     static constexpr uint32_t BLAS_INSTANCE_CAPACITY = 500000;
     static constexpr uint32_t TLAS_NODE_CAPACITY = 100000;
@@ -124,6 +124,12 @@ public:
         uint32_t frame,
         const std::vector<AccelerationInstance>& instances
     ) override;
+
+    // Nothing to record: the TLAS is built on the CPU and uploaded in updateTLAS.
+    void recordBuild(
+        VkCommandBuffer /*cmd*/,
+        uint32_t /*frame*/
+    ) override {}
 
     std::vector<AccelerationDescriptorBinding> getDescriptorBindings() const override;
 

@@ -16,7 +16,8 @@ public:
     IndexBufferManager(
         VkDevice device,
         BufferManager* bufferManager,
-        const std::vector<uint32_t>& indices
+        const std::vector<uint32_t>& indices,
+        VkBufferUsageFlags extraUsage = 0
     );
 
     IndexBufferManager(const IndexBufferManager&) = delete;

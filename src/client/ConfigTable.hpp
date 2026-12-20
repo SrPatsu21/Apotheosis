@@ -90,6 +90,10 @@ namespace Config
         // Set by the engine after the driver is identified (see
         // Render::configureRayTracing); the managers and the pipelines read it.
         RayTracingBackend backend = RayTracingBackend::ShaderBVH;
+
+        // Asks the selector to use the hardware path when the driver has it.
+        // Set to false to force the shader BVH (to compare the two).
+        bool preferHardware = true;
     };
 
 
