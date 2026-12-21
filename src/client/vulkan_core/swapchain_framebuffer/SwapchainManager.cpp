@@ -9,9 +9,11 @@ SwapchainManager::SwapchainManager(
         const SwapchainSupportDetails& swapchainSupportDetails,
         VkSurfaceKHR surface,
         GLFWwindow* window,
+        VkPresentModeKHR preferredPresentMode,
         const std::vector<ISwapchainConfigProvider*>& swapchainProviders
 ) :
-    device(device)
+    device(device),
+    preferredPresentMode(preferredPresentMode)
 {
     VkSurfaceFormatKHR surfaceFormat = chooseSwapSurfaceFormat(swapchainSupportDetails.formats);
     VkPresentModeKHR presentMode = chooseSwapPresentMode(swapchainSupportDetails.presentModes);
@@ -47,15 +49,9 @@ VkSurfaceFormatKHR SwapchainManager::chooseSwapSurfaceFormat(const std::vector<V
     return availableFormats[0];
 }
 
-VkPresentModeKHR SwapchainManager::chooseSwapPresentMode(const std::vector<VkPresentModeKHR>& availablePresentModes) {
-    //TODO create a limiter to enable other modes
+VkPresentModeKHR SwapchainManager::chooseSwapPresentMode(const std::vector<VkPresentModeKHR>& availablePresentModes) const {
     for (const auto& availablePresentMode : availablePresentModes) {
-        if (availablePresentMode == VK_PRESENT_MODE_MAILBOX_KHR) {
-            return availablePresentMode;
-        }
-    }
-    for (const auto& availablePresentMode : availablePresentModes) {
-        if (availablePresentMode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+        if (availablePresentMode == preferredPresentMode) {
             return availablePresentMode;
         }
     }

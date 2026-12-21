@@ -22,6 +22,14 @@ namespace Config
         Hardware = 1U
     };
 
+    // How the swapchain presents. FIFO is used when the driver lacks the request.
+    enum class PresentMode : uint32_t
+    {
+        Fifo = 0,
+        Mailbox = 1,
+        Immediate = 2
+    };
+
     enum RenderBits : uint64_t
     {
         // Geometry / Deferred
@@ -54,6 +62,13 @@ namespace Config
     {
         uint64_t flags = 0;
 
+        // Requested swapchain present mode. The display paces the frame in
+        // Fifo and Mailbox. Immediate does not.
+        PresentMode presentMode = PresentMode::Mailbox;
+
+        // CPU frame cap. 0 leaves pacing to the present mode.
+        uint32_t maxFPS = 0;
+
         bool has(RenderBits bit) const
         {
             return (flags & uint64_t(bit)) != 0;
@@ -85,6 +100,17 @@ namespace Config
     };
 
 
+    struct ResourceConfig
+    {
+        // Reserved when the managers are created. Set these before that
+        // (later, from a count of the scene) to size the tables exactly.
+        uint32_t maxTextures = 1024;
+        uint32_t maxMaterials = 1024;
+        uint32_t maxInstances = 21080;
+        uint32_t maxLightInstances = 32;
+    };
+
+
     struct RayTracingConfig
     {
         // Set by the engine after the driver is identified (see
@@ -104,6 +130,7 @@ namespace Config
         RenderConfig render;
         LightingConfig lighting;
         PostConfig post;
+        ResourceConfig resources;
         RayTracingConfig rayTracing;
 
     public:

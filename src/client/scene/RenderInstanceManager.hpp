@@ -35,7 +35,7 @@ private:
     ResourceManager* resourceManager;
 
     void addInstance(
-        std::shared_ptr<Mesh> mesh,
+        Mesh* mesh,
         RenderInstance* instance
     );
 
@@ -45,7 +45,7 @@ private:
 
 public:
     RenderInstanceRegistration* createRenderInstance(
-        std::shared_ptr<Mesh> mesh
+        Mesh* mesh
     );
 
     bool removeRenderInstance(

@@ -38,9 +38,8 @@ private:
     // those buffers, so they need the acceleration-structure input usage.
     VkBufferUsageFlags meshBufferUsage = 0;
 
-    // The manager keeps every mesh alive until clear(). Batches may also hold a
-    // shared_ptr. Unloading a single mesh is not supported.
-    std::unordered_map<AssetHandle, std::shared_ptr<Mesh>> meshes;
+    // Owns every mesh until clear(). Callers keep a Mesh* and do not delete it.
+    std::unordered_map<AssetHandle, std::unique_ptr<Mesh>> meshes;
 
 public:
 
@@ -57,10 +56,11 @@ public:
             return bufferManager;
     };
 
-    std::shared_ptr<Mesh> getMesh(const std::string& assetId);
+    // Non-owning. The pointer stays valid until clear() or destruction.
+    Mesh* getMesh(const std::string& assetId);
 
-    // Drops every loaded mesh and resets the acceleration backend. A mesh that
-    // a caller still holds has no BLAS after this.
+    // Drops every loaded mesh and resets the acceleration backend.
+    // Pointers from getMesh are invalid after this.
     void clear();
 
     AssetStore& getAssetStore() { return assetStore; }

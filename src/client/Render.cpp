@@ -11,6 +11,24 @@
 
 #include <chrono>
 
+namespace
+{
+    VkPresentModeKHR toVulkanPresentMode(Config::PresentMode mode)
+    {
+        switch (mode)
+        {
+            case Config::PresentMode::Mailbox:
+                return VK_PRESENT_MODE_MAILBOX_KHR;
+            case Config::PresentMode::Immediate:
+                return VK_PRESENT_MODE_IMMEDIATE_KHR;
+            case Config::PresentMode::Fifo:
+                return VK_PRESENT_MODE_FIFO_KHR;
+        }
+
+        return VK_PRESENT_MODE_FIFO_KHR;
+    }
+}
+
 Render::Render(){
 
     config.lighting.flags =
@@ -31,11 +49,12 @@ int Render::run(){
 
     initInstances();
 
-    const double targetFPS = 1200.0;
-    const double targetFrameTime = 1.0 / targetFPS;
+    // 0 leaves pacing to the swapchain present mode (config.render.presentMode).
+    const uint32_t maxFPS = config.render.maxFPS;
+    const double targetFrameTime = maxFPS > 0 ? 1.0 / static_cast<double>(maxFPS) : 0.0;
 
     double lastFrameTime = glfwGetTime();
-    double nextFrameTime = lastFrameTime + targetFrameTime;
+    double nextFrameTime = lastFrameTime;
 
     double fpsTimer = lastFrameTime;
 
@@ -49,21 +68,23 @@ int Render::run(){
             // g_actualCommandBuffer = commandManager->getCommandBuffers()[currentFrame];
         #endif
 
-        while (true) {
-            double now = glfwGetTime();
-            double remaining = nextFrameTime - now;
+        if (targetFrameTime > 0.0) {
+            while (true) {
+                double now = glfwGetTime();
+                double remaining = nextFrameTime - now;
 
-            if (remaining <= 0.0)
-                break;
+                if (remaining <= 0.0)
+                    break;
 
-            if (remaining > 0.001) {
-                std::this_thread::sleep_for(
-                    std::chrono::microseconds(
-                        static_cast<long long>((remaining - 0.0005) * 1'000'000.0)
-                    )
-                );
-            } else {
-                std::this_thread::yield();
+                if (remaining > 0.001) {
+                    std::this_thread::sleep_for(
+                        std::chrono::microseconds(
+                            static_cast<long long>((remaining - 0.0005) * 1'000'000.0)
+                        )
+                    );
+                } else {
+                    std::this_thread::yield();
+                }
             }
         }
 
@@ -71,11 +92,12 @@ int Render::run(){
         double elapsed = currentTime - lastFrameTime;
         lastFrameTime = currentTime;
 
+        if (targetFrameTime > 0.0) {
+            nextFrameTime += targetFrameTime;
 
-        nextFrameTime += targetFrameTime;
-
-        if (currentTime > nextFrameTime + targetFrameTime) {
-            nextFrameTime = currentTime + targetFrameTime;
+            if (currentTime > nextFrameTime + targetFrameTime) {
+                nextFrameTime = currentTime + targetFrameTime;
+            }
         }
 
         updateInstances(
@@ -198,6 +220,7 @@ void Render::createSwapchain(){
         coreVulkan->getSwapchainSupportDetails(),
         coreVulkan->getSurface(),
         window,
+        toVulkanPresentMode(config.render.presentMode),
         {}
     );
 }
@@ -240,21 +263,21 @@ void Render::createDescriptorManagers(){
         bufferManager,
         coreVulkan->getAtomSize(),
         Render::MAX_FRAMES_IN_FLIGHT,
-        maxInstances
+        config.resources.maxInstances
     );
     particleInstanceDescriptorManager = new ParticleInstanceDescriptorManager(
         coreVulkan->getDevice(),
         bufferManager,
         coreVulkan->getAtomSize(),
         Render::MAX_FRAMES_IN_FLIGHT,
-        maxInstances
+        config.resources.maxInstances
     );
     lightInstanceManager = new LightInstanceManager(
         coreVulkan->getDevice(),
         bufferManager,
         coreVulkan->getAtomSize(),
         Render::MAX_FRAMES_IN_FLIGHT,
-        maxLightInstances
+        config.resources.maxLightInstances
     );
 }
 

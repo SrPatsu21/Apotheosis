@@ -30,6 +30,7 @@ class SwapchainManager
 {
 private:
     VkDevice device;
+    VkPresentModeKHR preferredPresentMode = VK_PRESENT_MODE_FIFO_KHR;
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     VkExtent2D swapchainExtent;
     std::vector<VkImage> swapchainImages;
@@ -49,12 +50,12 @@ private:
     /**
      * @brief Chooses the swapchain present mode.
      *
-     * Currently defaults to FIFO for guaranteed availability and
-     * predictable synchronization behavior.
+     * Uses preferredPresentMode when the surface supports it, otherwise FIFO,
+     * which the specification requires every device to provide.
      */
     VkPresentModeKHR chooseSwapPresentMode(
         const std::vector<VkPresentModeKHR>& availablePresentModes
-    );
+    ) const;
 
     /**
      * @brief Determines the swapchain extent based on surface capabilities.
@@ -129,6 +130,8 @@ public:
      * @param swapchainSupportDetails Queried surface capabilities and formats.
      * @param surface Vulkan surface associated with the window.
      * @param window GLFW window used to determine framebuffer size.
+     * @param preferredPresentMode Present mode to request. FIFO is used when
+     *        the surface does not support it.
      * @param swapchainProviders Optional contributors to swapchain configuration.
      */
     SwapchainManager(
@@ -137,6 +140,7 @@ public:
         const SwapchainSupportDetails& swapchainSupportDetails,
         VkSurfaceKHR surface,
         GLFWwindow* window,
+        VkPresentModeKHR preferredPresentMode,
         const std::vector<ISwapchainConfigProvider*>& swapchainProviders
     );
 

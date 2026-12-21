@@ -28,7 +28,7 @@ void GeometryRecord::record(
 
         const BatchKey& key = batch.getKey();
 
-        const std::shared_ptr<Mesh>& mesh = key.mesh;
+        Mesh* mesh = key.mesh;
         const uint32_t subMeshIndex = key.subMeshIndex;
         const SubMesh& subMesh = mesh->getSubMeshes()[subMeshIndex];
         const uint32_t materialIndex = key.material;
@@ -51,9 +51,9 @@ void GeometryRecord::record(
             );
         }
 
-        if (mesh.get() != lastMesh)
+        if (mesh != lastMesh)
         {
-            lastMesh = mesh.get();
+            lastMesh = mesh;
 
             VkBuffer vertexBuffer = mesh->getVertexBuffer();
             VkDeviceSize offsets[] = { 0 };

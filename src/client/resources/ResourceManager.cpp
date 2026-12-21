@@ -40,14 +40,14 @@ ResourceManager::ResourceManager(
         device,
         bufferManager,
         &samplerManager,
-        1024
+        config.resources.maxTextures
     ),
     materialManager(
         device,
         bufferManager,
         &textureManager,
-        1024,
-        1024
+        config.resources.maxMaterials,
+        config.resources.maxTextures
     )
 {
     accelerationBackend = AccelerationBackendFactory::create(
@@ -101,14 +101,14 @@ std::vector<uint32_t> ResourceManager::createMaterials(
     return materialIndices;
 }
 
-std::shared_ptr<Mesh> ResourceManager::getMesh(
+Mesh* ResourceManager::getMesh(
     const std::string& assetId
 )
 {
     const AssetHandle asset = assetStore.resolve(assetId);
 
     if (const auto found = meshes.find(asset); found != meshes.end())
-        return found->second;
+        return found->second.get();
 
     const MeshImportData importData =
         AssimpModelLoader::load(assetStore.modelPathOf(asset).string());
@@ -116,7 +116,7 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
     const std::vector<uint32_t> materialIndices = createMaterials(asset, importData);
     const std::vector<SubMesh> subMeshes = remapSubMeshes(importData, materialIndices);
 
-    const std::shared_ptr<Mesh> mesh = std::make_shared<Mesh>(
+    auto mesh = std::make_unique<Mesh>(
         device,
         bufferManager,
         importData.vertices,
@@ -126,18 +126,20 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
         meshBufferUsage
     );
 
+    Mesh* raw = mesh.get();
+
     accelerationBackend->createBLASes(
         asset,
-        mesh->getVertexDeviceAddress(),
-        mesh->getIndexDeviceAddress(),
+        raw->getVertexDeviceAddress(),
+        raw->getIndexDeviceAddress(),
         importData.vertices,
         importData.indices,
-        mesh->getSubMeshes()
+        raw->getSubMeshes()
     );
 
-    meshes.emplace(asset, mesh);
+    meshes.emplace(asset, std::move(mesh));
 
-    return mesh;
+    return raw;
 }
 
 void ResourceManager::clear()

@@ -21,7 +21,7 @@ RenderInstanceManager::RenderInstanceManager(
 }
 
 RenderInstanceRegistration* RenderInstanceManager::createRenderInstance(
-    std::shared_ptr<Mesh> mesh
+    Mesh* mesh
 ){
     instances.emplace_back();
 
@@ -72,7 +72,7 @@ bool RenderInstanceManager::removeRenderInstance(
 };
 
 void RenderInstanceManager::addInstance(
-    std::shared_ptr<Mesh> mesh,
+    Mesh* mesh,
     RenderInstance* instance
 ) {
     instance->getRegistrations().reserve(mesh->getSubMeshes().size());

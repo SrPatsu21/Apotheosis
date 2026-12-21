@@ -80,11 +80,6 @@ private:
 
     std::vector<ParticleData> particlesData = {};
 
-    uint32_t maxMaterials = 1024;
-    uint32_t maxbindlessTextures = 2048;
-    uint32_t maxInstances = 21080;
-    uint32_t maxLightInstances = 32;
-
     static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
 
     void initWindow();
