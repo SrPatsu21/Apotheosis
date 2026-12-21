@@ -6,8 +6,6 @@
 #include "../../scene/particle/ParticleData.hpp"
 #include "../../scene/particle/ParticleInstanceDescriptorManager.hpp"
 
-// TODO improve
-
 class ParticleRecord
 {
 public:

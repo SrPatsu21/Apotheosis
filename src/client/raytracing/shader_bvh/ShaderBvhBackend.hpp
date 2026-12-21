@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -24,6 +25,7 @@
 #include "BLASGpuInfo.hpp"
 #include "TLASInstanceGPU.hpp"
 #include "AccelerationStructureGPU.hpp"
+#include "TlasGpuGroup.hpp"
 
 #include "vulkan_core/BufferManager.hpp"
 #include "vulkan_core/VulkanDebugMarker.hpp"
@@ -70,11 +72,11 @@ private:
 
     TLAS tlas;
 
-    // GPU
+    // BLAS is uploaded once. Each frame in flight has its own TlasGpuGroup.
     AccelerationStructureGPU* blasBuffer;
     AccelerationStructureGPU* blasInstanceBuffer;
-    AccelerationStructureGPU* tlasGPU;
-    AccelerationStructureGPU* tlasInstanceGPU;
+
+    std::vector<TlasGpuGroup> tlasFrames;
 
     uint32_t uploadedBLASCount = 0;
 
@@ -83,16 +85,17 @@ private:
 
     void uploadBLAS();
 
-    // TODO: uploadTLAS runs every frame into a single buffer through
-    // BufferManager::uploadBuffer, which blocks the CPU (staging buffer,
-    // submit, wait for a fence) twice per call.
     void uploadTLAS(
+        uint32_t frame,
         const std::vector<TLASInstanceGPU>& gpuInstances
     );
 
     void buildTLAS(
+        uint32_t frame,
         const std::vector<TLASBuildInput>& inputs
     );
+
+    void ensureTlasFrame(uint32_t frame);
 
 public:
 
@@ -127,11 +130,11 @@ public:
         const std::vector<AccelerationInstance>& instances
     ) override;
 
-    // Nothing to record: the TLAS is built on the CPU and uploaded in updateTLAS.
+    // Copies this frame's staging into the device buffers, before any render pass.
     void recordBuild(
-        VkCommandBuffer /*cmd*/,
-        uint32_t /*frame*/
-    ) override {}
+        VkCommandBuffer cmd,
+        uint32_t frame
+    ) override;
 
     std::vector<AccelerationDescriptorBinding> getDescriptorBindings() const override;
 
@@ -172,9 +175,6 @@ ShaderBvhBackend<TLBuilderType, BLBuilderType>::ShaderBvhBackend(
     blasBuffer = new AccelerationStructureGPU();
     blasInstanceBuffer = new AccelerationStructureGPU();
 
-    tlasGPU = new AccelerationStructureGPU();
-    tlasInstanceGPU = new AccelerationStructureGPU();
-
     VkDevice device = bufferManager->getDevice();
 
     // =====================================================
@@ -210,40 +210,6 @@ ShaderBvhBackend<TLBuilderType, BLBuilderType>::ShaderBvhBackend(
         throw std::runtime_error("failed to bind BLAS instance buffer memory!");
 
     blasInstanceBuffer->address = bufferManager->getBufferDeviceAddress(blasInstanceBuffer->buffer);
-
-    // =====================================================
-    // TLAS NODE BUFFER
-    // =====================================================
-
-    bufferManager->createBuffer(
-        static_cast<VkDeviceSize>(TLAS_NODE_CAPACITY) * sizeof(TLNodeType),
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-        tlasGPU->buffer
-    );
-
-    bufferManager->allocateBufferMemory(tlasGPU->buffer, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, tlasGPU->memory, true);
-
-    if (vkBindBufferMemory(device, tlasGPU->buffer, tlasGPU->memory, 0) != VK_SUCCESS)
-        throw std::runtime_error("failed to bind TLAS node buffer memory!");
-
-    tlasGPU->address = bufferManager->getBufferDeviceAddress(tlasGPU->buffer);
-
-    // =====================================================
-    // TLAS INSTANCE BUFFER
-    // =====================================================
-
-    bufferManager->createBuffer(
-        static_cast<VkDeviceSize>(TLAS_INSTANCE_CAPACITY) * sizeof(TLASInstanceGPU),
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-        tlasInstanceGPU->buffer
-    );
-
-    bufferManager->allocateBufferMemory(tlasInstanceGPU->buffer, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, tlasInstanceGPU->memory, true);
-
-    if (vkBindBufferMemory(device, tlasInstanceGPU->buffer, tlasInstanceGPU->memory, 0) != VK_SUCCESS)
-        throw std::runtime_error("failed to bind TLAS instance buffer memory!");
-
-    tlasInstanceGPU->address = bufferManager->getBufferDeviceAddress(tlasInstanceGPU->buffer);
 }
 
 template<typename TLBuilderType, typename BLBuilderType>
@@ -265,19 +231,8 @@ ShaderBvhBackend<TLBuilderType, BLBuilderType>::~ShaderBvhBackend()
         blasInstanceBuffer = nullptr;
     }
 
-    if (tlasGPU)
-    {
-        tlasGPU->destroy(device);
-        delete tlasGPU;
-        tlasGPU = nullptr;
-    }
-
-    if (tlasInstanceGPU)
-    {
-        tlasInstanceGPU->destroy(device);
-        delete tlasInstanceGPU;
-        tlasInstanceGPU = nullptr;
-    }
+    for (TlasGpuGroup& frame : tlasFrames)
+        frame.destroy(device);
 }
 
 // =========================================================
@@ -373,7 +328,7 @@ void ShaderBvhBackend<TLBuilderType, BLBuilderType>::createBLASes(
 
 template<typename TLBuilderType, typename BLBuilderType>
 void ShaderBvhBackend<TLBuilderType, BLBuilderType>::updateTLAS(
-    uint32_t /*frame*/,
+    uint32_t frame,
     const std::vector<AccelerationInstance>& instances
 )
 {
@@ -394,11 +349,12 @@ void ShaderBvhBackend<TLBuilderType, BLBuilderType>::updateTLAS(
         inputs.emplace_back(input);
     }
 
-    buildTLAS(inputs);
+    buildTLAS(frame, inputs);
 }
 
 template<typename TLBuilderType, typename BLBuilderType>
 void ShaderBvhBackend<TLBuilderType, BLBuilderType>::buildTLAS(
+    uint32_t frame,
     const std::vector<TLASBuildInput>& inputs
 )
 {
@@ -444,7 +400,7 @@ void ShaderBvhBackend<TLBuilderType, BLBuilderType>::buildTLAS(
         gpuInstances.emplace_back(out);
     }
 
-    uploadTLAS(gpuInstances);
+    uploadTLAS(frame, gpuInstances);
 }
 
 // =========================================================
@@ -511,7 +467,28 @@ void ShaderBvhBackend<TLBuilderType, BLBuilderType>::uploadBLAS()
 }
 
 template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::ensureTlasFrame(
+    uint32_t frame
+)
+{
+    if (frame < tlasFrames.size() && tlasFrames[frame].ready())
+        return;
+
+    if (frame >= tlasFrames.size())
+        tlasFrames.resize(frame + 1);
+
+    TlasGpuGroup& slot = tlasFrames[frame];
+    slot.destroy(bufferManager->getDevice());
+    slot.create(
+        bufferManager,
+        static_cast<VkDeviceSize>(TLAS_NODE_CAPACITY) * sizeof(TLNodeType),
+        static_cast<VkDeviceSize>(TLAS_INSTANCE_CAPACITY) * sizeof(TLASInstanceGPU)
+    );
+}
+
+template<typename TLBuilderType, typename BLBuilderType>
 void ShaderBvhBackend<TLBuilderType, BLBuilderType>::uploadTLAS(
+    uint32_t frame,
     const std::vector<TLASInstanceGPU>& gpuInstances
 )
 {
@@ -522,25 +499,105 @@ void ShaderBvhBackend<TLBuilderType, BLBuilderType>::uploadTLAS(
         throw std::runtime_error("ShaderBvhBackend: TLAS buffer capacity exceeded");
     }
 
-    if (!tlas.nodes.empty())
+    ensureTlasFrame(frame);
+
+    TlasGpuGroup& slot = tlasFrames[frame];
+
+    slot.nodeBytes = static_cast<VkDeviceSize>(tlas.nodes.size()) * sizeof(TLNodeType);
+    slot.instanceBytes = static_cast<VkDeviceSize>(gpuInstances.size()) * sizeof(TLASInstanceGPU);
+
+    if (slot.nodeBytes != 0)
     {
-        bufferManager->uploadBuffer(
-            tlasGPU->buffer,
+        std::memcpy(
+            slot.nodeStaging.mapped,
             tlas.nodes.data(),
-            static_cast<VkDeviceSize>(tlas.nodes.size()) * sizeof(TLNodeType),
-            0
+            static_cast<size_t>(slot.nodeBytes)
         );
     }
 
-    if (!gpuInstances.empty())
+    if (slot.instanceBytes != 0)
     {
-        bufferManager->uploadBuffer(
-            tlasInstanceGPU->buffer,
+        std::memcpy(
+            slot.instanceStaging.mapped,
             gpuInstances.data(),
-            static_cast<VkDeviceSize>(gpuInstances.size()) * sizeof(TLASInstanceGPU),
-            0
+            static_cast<size_t>(slot.instanceBytes)
         );
     }
+}
+
+template<typename TLBuilderType, typename BLBuilderType>
+void ShaderBvhBackend<TLBuilderType, BLBuilderType>::recordBuild(
+    VkCommandBuffer cmd,
+    uint32_t frame
+)
+{
+    if (frame >= tlasFrames.size())
+        return;
+
+    TlasGpuGroup& slot = tlasFrames[frame];
+
+    VkBufferCopy copies[2]{};
+    VkBufferMemoryBarrier barriers[2]{};
+    uint32_t count = 0;
+
+    if (slot.nodeBytes != 0)
+    {
+        copies[count].size = slot.nodeBytes;
+
+        vkCmdCopyBuffer(
+            cmd,
+            slot.nodeStaging.buffer,
+            slot.nodes.buffer,
+            1,
+            &copies[count]
+        );
+
+        barriers[count].sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+        barriers[count].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barriers[count].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barriers[count].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barriers[count].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barriers[count].buffer = slot.nodes.buffer;
+        barriers[count].offset = 0;
+        barriers[count].size = slot.nodeBytes;
+        ++count;
+    }
+
+    if (slot.instanceBytes != 0)
+    {
+        copies[count].size = slot.instanceBytes;
+
+        vkCmdCopyBuffer(
+            cmd,
+            slot.instanceStaging.buffer,
+            slot.instances.buffer,
+            1,
+            &copies[count]
+        );
+
+        barriers[count].sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+        barriers[count].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barriers[count].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barriers[count].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barriers[count].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barriers[count].buffer = slot.instances.buffer;
+        barriers[count].offset = 0;
+        barriers[count].size = slot.instanceBytes;
+        ++count;
+    }
+
+    if (count == 0)
+        return;
+
+    vkCmdPipelineBarrier(
+        cmd,
+        VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        0,
+        0, nullptr,
+        count, barriers,
+        0, nullptr
+    );
 }
 
 // =========================================================
@@ -574,14 +631,18 @@ template<typename TLBuilderType, typename BLBuilderType>
 void ShaderBvhBackend<TLBuilderType, BLBuilderType>::writeDescriptorSet(
     VkDevice device,
     VkDescriptorSet set,
-    uint32_t /*frame*/
+    uint32_t frame
 )
 {
+    ensureTlasFrame(frame);
+
+    const TlasGpuGroup& slot = tlasFrames[frame];
+
     const std::array<VkDescriptorBufferInfo, 4> infos = {{
         { blasBuffer->buffer, 0, VK_WHOLE_SIZE },
         { blasInstanceBuffer->buffer, 0, VK_WHOLE_SIZE },
-        { tlasGPU->buffer, 0, VK_WHOLE_SIZE },
-        { tlasInstanceGPU->buffer, 0, VK_WHOLE_SIZE }
+        { slot.nodes.buffer, 0, VK_WHOLE_SIZE },
+        { slot.instances.buffer, 0, VK_WHOLE_SIZE }
     }};
 
     std::array<VkWriteDescriptorSet, 4> writes{};

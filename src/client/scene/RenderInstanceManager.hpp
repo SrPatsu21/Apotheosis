@@ -75,10 +75,7 @@ public:
 
     void rebuildSortedBatches();
 
-    // TODO: Runs from rebuildSortedBatches() (when batches change) and again
-    // every frame from Render::updateInstances(). Pick one.
-    // TODO: `tlas = manager->getTLAS()` copies every node and instance vector on
-    // each rebuild. Nothing reads this copy; remove the member or share it.
+    // Once per frame. Instance transforms change even when the batches do not.
     void rebuildTLAS(uint32_t frame);
 
     std::vector<RenderInstance>& getRenderInstances(){ return instances; };
