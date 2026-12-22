@@ -32,7 +32,7 @@ vec4 traceShadowRay(
             return vec4(0.0);
 
         vec4 baseColor =
-            texture(textures[material.baseColorTexture], hit.uv) *
+            sampleMaterialTexture(material.baseColorTexture, hit.uv, direction) *
             material.baseColorFactor;
 
         float alpha = baseColor.a;

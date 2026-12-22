@@ -12,6 +12,7 @@ MaterialManager::MaterialManager(
 ) :
     device(device),
     bufferManager(bufferManager),
+    textureManager(textureManager),
     maxMaterials(maxMaterials)
 {
     #ifndef NDEBUG
@@ -113,20 +114,17 @@ uint32_t MaterialManager::createMaterial(
     gpuMaterial.alphaCutoff = material.alphaCutoff;
     gpuMaterial.doubleSided = material.doubleSided ? 1u : 0u;
 
-    gpuMaterial.baseColorTexture =
-        material.baseColor
-        ? material.baseColor
-        : 0;
+    gpuMaterial.baseColorTexture = textureHandle(
+        material.baseColor ? material.baseColor : 0
+    );
 
-    gpuMaterial.normalTexture =
-        material.normal
-        ? material.normal
-        : 1;
+    gpuMaterial.normalTexture = textureHandle(
+        material.normal ? material.normal : 1
+    );
 
-    gpuMaterial.metallicRoughnessTexture =
-        material.metallicRoughness
-        ? material.metallicRoughness
-        : 2;
+    gpuMaterial.metallicRoughnessTexture = textureHandle(
+        material.metallicRoughness ? material.metallicRoughness : 2
+    );
 
     VkDeviceSize offset =
         static_cast<VkDeviceSize>(
@@ -170,4 +168,20 @@ uint32_t MaterialManager::createMaterial(
     );
 
     return materialIndex;
+}
+
+uint32_t MaterialManager::textureHandle(uint32_t index) const
+{
+    const std::shared_ptr<TextureImage>& texture = textureManager->getTexture(index);
+
+    if (!texture)
+        return index;
+
+    if (texture->getViewType() == VK_IMAGE_VIEW_TYPE_CUBE)
+        return index | TextureKindCube;
+
+    if (texture->getViewType() == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY)
+        return index | TextureKindCubeArray;
+
+    return index;
 }

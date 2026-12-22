@@ -77,3 +77,7 @@ layout(set = 4, binding = 0) readonly buffer MaterialBuffer
 };
 
 layout(set = 4, binding = 1) uniform sampler2D textures[1024];
+layout(set = 4, binding = 2) uniform samplerCube cubeTextures[1024];
+layout(set = 4, binding = 3) uniform samplerCubeArray cubeArrayTextures[1024];
+
+#include "material_sample.glsl"

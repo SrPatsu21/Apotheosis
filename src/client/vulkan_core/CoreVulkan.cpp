@@ -26,6 +26,7 @@ CoreVulkan::CoreVulkan(
     // Vulkan 1.0 required features
     config.requiredFeatures.samplerAnisotropy = VK_TRUE;
     config.requiredFeatures.independentBlend = VK_TRUE;
+    config.requiredFeatures.imageCubeArray = VK_TRUE;
     // config.requiredFeatures.geometryShader = VK_TRUE;
 
     // Vulkan 1.0 optional features
@@ -458,6 +459,15 @@ bool CoreVulkan::isDeviceSuitable(
         );
     }
 
+    if (config.requiredFeatures.imageCubeArray && !supported2.features.imageCubeArray)
+    {
+        #ifndef NDEBUG
+            std::cout << "  REJECTED: imageCubeArray" << std::endl;
+        #endif
+
+        return false;
+    }
+
     // if (config.requiredFeatures.geometryShader && !supported2.features.geometryShader) {
     //     #ifndef NDEBUG
     //         std::cout << "  REJECTED: geometryShader" << std::endl;
@@ -719,6 +729,9 @@ void CoreVulkan::createLogicalDevice(
     if (config.requiredFeatures.samplerAnisotropy && !supported2.features.samplerAnisotropy)
         throw std::runtime_error("Device does not support required sampler anisotropy.");
 
+    if (config.requiredFeatures.imageCubeArray && !supported2.features.imageCubeArray)
+        throw std::runtime_error("Device does not support required image cube array.");
+
     // if (config.requiredFeatures.geometryShader && !supported2.features.geometryShader)
     //     throw std::runtime_error("Device does not support required geometry shader.");
 
@@ -742,6 +755,11 @@ void CoreVulkan::createLogicalDevice(
         config.requiredFeatures.samplerAnisotropy ||
         (config.optionalFeatures.samplerAnisotropy &&
         supported2.features.samplerAnisotropy);
+
+    enabledFeatures.imageCubeArray =
+        config.requiredFeatures.imageCubeArray ||
+        (config.optionalFeatures.imageCubeArray &&
+        supported2.features.imageCubeArray);
 
     enabledFeatures.independentBlend =
         config.requiredFeatures.independentBlend ||

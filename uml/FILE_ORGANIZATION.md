@@ -74,15 +74,20 @@ Deterministic animation, CPU only.
 ### `common/accel/`
 Acceleration structures. Everything BVH/AS lives here.
 - Root: the container type (`AS`), primitive references and build utilities.
-- `builders/`: BinnedSAH and the builder templated on BVH width.
+- `builders/`: median split and binned SAH. The builder is templated on BVH width.
   Also supports **joining several BLAS trees into one** (used for logical body parts).
+- `blas/`, `tlas/`: build one BLAS from a submesh, and the TLAS from placed BLAS.
+  The input here is plain CPU data (bounds, inverse transform, indices).
 - `nodes/`: BVH nodes, BLASInstance, TLASInstance.
-- `layout/`: flattened, GPU-packed node formats, one per width.
 - `query/`: CPU raycast, overlap and collision.
   Queries accept a **max depth**: traversal stops at that depth and the node
   bounds are used as the approximation (no triangle tests).
-- `config/`: BVH width and constants. **A single source of truth**: the CMake
-  variable `BVH_WIDTH`, passed to C++ and to GLSL (prevents shader/CPU drift).
+  The folder exists; the queries are not written yet.
+- `config/`: width (2 to 32) and split (median or SAH), chosen **per side and
+  per structure** (client/server, BLAS/TLAS) in CMake. The client widths are
+  passed to GLSL with `-D`. They are not defined on `game_common`, so the two
+  sides can differ. GPU-packed node layouts live next to the shader backend,
+  not here.
 - BLAS is **per submesh** (shared between instances, key = asset + submesh index).
   The TLAS references BLAS by ID.
 - BLAS refit support (animation).
@@ -312,7 +317,9 @@ src/server_mods/<name>_mod/   server-only code
 ## `client/`
 
 Files at the client root are application glue: `main.cpp`, `Render.*` (frame
-orchestration) and `ConfigTable.hpp` (render configuration enums, not BVH constants).
+orchestration) and `ConfigTable.hpp`. The table holds present mode, the optional
+CPU frame cap, resource capacities (textures, materials, instances, lights) and
+the ray-tracing backend choice. BVH width and split stay in `common/accel/config`.
 
 ### `client/vulkan_core/`
 Pure Vulkan infrastructure, generic and reusable.
@@ -324,11 +331,18 @@ Pure Vulkan infrastructure, generic and reusable.
 - Knows nothing about scene, BVH, materials or specific passes.
 
 ### `client/resources/`
-GPU resource upload.
-- `mesh/`: vertex/index buffers, GPU mesh.
-- `material/`: materials, material layouts and descriptors.
-- `texture/`: textures, samplers, KTX2 loading, the stb implementation file.
-- `ResourceManager` and the model loader that feeds it.
+GPU resource upload. `ResourceManager` owns every mesh (`Mesh*`; callers do not
+delete) until `clear()`, and asks the acceleration backend to build a BLAS
+after the upload.
+- `mesh/`: vertex/index buffers, GPU mesh. The Vulkan vertex-input description
+  is `VertexLayout`; the plain vertex is `common/geometry/Vertex`.
+- `material/`: materials and the material descriptor set. Binding 1 is
+  `sampler2D`, binding 2 is `samplerCube`, binding 3 is `samplerCubeArray`.
+  The top two bits of a texture index select which sampler the shader uses.
+- `texture/`: KTX2 load (`TextureAsset`), the GPU image (`TextureImage`),
+  samplers, and the stb implementation file. Six square faces become a cubemap;
+  several cubemaps in one file become a cube array. Anything else stays a 2D
+  or 2D-array view.
 - Consumes the plain data from `common/assets`.
 
 ### `client/scene/`
@@ -339,12 +353,18 @@ Renderable scene state.
 - Not allowed: draw commands, batching, pipelines.
 
 ### `client/raytracing/`
-- `IAccelerationBackend`: single interface (**planned**).
-- `shader_bvh/`: uploads the layouts from `common/accel/layout` into buffers;
-  lightweight path for machines with Vulkan 1.2 only. Today it also holds the
-  CPU-side BLAS/TLAS builders that depend on GPU mesh types.
-- `hardware_rt/`: native AS (`VK_KHR_acceleration_structure`), built from
-  vertex/index buffers and the instance list (**planned**).
+- `IAccelerationBackend`: one interface. `AccelerationBackendFactory` builds it
+  from `Config::RayTracingConfig`. `RayTracingSelector` picks hardware when
+  lighting asks for ray tracing, `preferHardware` is set, and the device
+  exposes a ray query. Otherwise it picks the shader BVH.
+- `shader_bvh/`: the CPU BVH is uploaded to storage buffers and traversed in
+  the fragment shader. Vulkan 1.2 is enough. `TlasGpuGroup` is one frame in
+  flight: the device buffers the shader reads, and the host staging copied
+  into them. GPU-packed records (`TLASInstanceGPU`, `BLASGpuInfo`) live here.
+- `hardware_rt/`: native AS (`VK_KHR_acceleration_structure` and ray query).
+  One BLAS per submesh at load. One TLAS per frame in flight, rebuilt on the GPU.
+- The backend adds its bindings to the global descriptor set (set 0), after
+  the camera.
 - Not allowed: the CPU BVH itself (lives in `common/accel`).
 
 ### `client/render/`
@@ -376,7 +396,16 @@ Drawing. Everything that records or configures a pass.
 ### `client/shaders/`
 - GLSL sources, separated from models.
 - One folder per pass: `geometry/`, `lighting/`, `composite/`, `particles/`.
-- `raytracing/bvh.glsl` isolated (an include, not compiled on its own).
+- `material_sample.glsl` (shaders root) samples a material texture as 2D, cube
+  or cube array. The geometry fragment shaders and
+  `lighting/lighting_resources.glsl` include it.
+- `lighting/` also has `lighting_main.glsl` and two fragment entry points:
+  `deferred_lighting.frag.glsl` (shader BVH) and
+  `deferred_lighting_rayquery.frag.glsl` (hardware ray query).
+- `raytracing/` is includes only: `bvh.glsl`, `geometry_access.glsl`,
+  `shadow_bvh.glsl`, `shadow_rayquery.glsl`.
+- A cube-array sample needs the device feature `imageCubeArray`. `CoreVulkan`
+  requires it when the device is created.
 - Files named `*.vert.glsl`, `*.frag.glsl`, `*.comp.glsl` are compiled
   automatically; any other `.glsl` is an include, reached with `-I` on the
   shaders root.
@@ -402,20 +431,18 @@ These are places where the code does not yet match the guide.
 
 | File | Problem | Parts and destination |
 |------|---------|-----------------------|
-| `Vertex.hpp` | Plain vertex data and the Vulkan vertex-input description in one type. **This blocks most of the list below.** | plain data -> `common/geometry`; Vulkan description -> `client/resources/mesh` |
-| `MeshImportData.hpp` | Holds `Vertex`, so it is Vulkan-coupled | plain import data -> `common/assets` |
-| `AssimpModelLoader` | Returns `MeshImportData` | importer -> `common/assets`; GPU buffer creation stays in `client/resources` |
-| `BLASInstanceBuilder`, `TLASInstanceBuilder`, `TLASBuildInput` | Take GPU mesh types | generic build -> `common/accel`; the rest stays in `shader_bvh` |
-| `AccelerationStructureManager` | CPU BLAS building mixed with Vulkan buffer upload | CPU build -> `common/accel`; upload stays in `shader_bvh` |
-| `RenderInstanceManager` | Instance state mixed with batch registration and GPU upload | state -> `common/world` (long term) and `scene`; registration -> `render` |
+| `shader_bvh/TLASBuildInput.hpp` | A second build input, with GPU buffer addresses, beside the plain one in `common/accel/tlas` | keep the GPU record in `shader_bvh`; callers of the CPU build use `common/accel/tlas` |
+| `RenderInstanceManager` | Instance state mixed with batch registration and the TLAS rebuild | state -> `common/world` (long term) and `scene`; registration and the TLAS call -> `render` |
 
 **Layer violations** (re-run the include checks to confirm the current state)
 - `scene/` includes from `render/` (`RenderBatch`, `GraphicsPipelineManager`,
-  `BatchKey`). Comes from `RenderInstanceManager` owning batch registration.
-- `resources/ResourceManager` includes `raytracing/shader_bvh/AccelerationStructureManager`,
-  and `raytracing/` includes `resources/mesh/Mesh`. This is a cycle. `resources/`
-  must not know `raytracing/`; whoever coordinates (`render/` or `Render.cpp`)
-  should call the acceleration manager after a mesh is uploaded.
+  `BatchKey`) and from `raytracing/` (`AccelerationBackendFactory`). Comes from
+  `RenderInstanceManager` owning batch registration and the per-frame TLAS rebuild.
+- `resources/ResourceManager` owns the `IAccelerationBackend` and includes
+  `raytracing/`. `raytracing/` no longer includes `resources/mesh`. It is not a
+  cycle, but `resources/` still must not know `raytracing/`. Whoever coordinates
+  (`render/` or `Render.cpp`) should create the backend and call it after a mesh
+  is uploaded.
 
 **Pending cleanup**
 - `render/layouts/` (`IPipelineLayoutProvider`, `MeshPipelineLayoutProvider`) should
@@ -423,9 +450,11 @@ These are places where the code does not yet match the guide.
 - `triangle.vert.glsl` / `triangle.frag.glsl` fit no pass. Check whether any code
   references them; delete if not.
 - Asset folder `thresher_-_base` breaks the naming rule (hyphens).
-- Empty folders that Git will not track: `common/{animation,query,world}` exist only
-  on disk, and `common/assets` does not exist yet. Add a `.gitkeep` or create them
-  when the first file arrives.
+- `AssimpModelLoader` still runs with `PreTransformVertices`, so the node graph,
+  bones and animations described under `common/assets` are not produced yet.
+- Empty folders that Git will not track: `common/animation`, `common/world` and
+  `common/accel/query` exist only on disk. Add a `.gitkeep` or create them when
+  the first file arrives.
 - The hardcoded model paths in `Render.cpp` must point to the new asset layout
   for any newly added model.
 - `common/mod_loader`, both `mod_api` folders, the `HostApi` and the list of

@@ -85,7 +85,10 @@ private:
     VkDevice device{};
 
     BufferManager* bufferManager{};
+    TextureManager* textureManager{};
     std::unique_ptr<MaterialDescriptorManager> descriptorManager;
+
+    uint32_t textureHandle(uint32_t index) const;
 
     std::unordered_map<
         MaterialKey,

@@ -7,7 +7,8 @@ void TextureImage::DefaultImageTransitionPolicy::transition(
     VkFormat format,
     VkImageLayout oldLayout,
     VkImageLayout newLayout,
-    uint32_t mipLevels
+    uint32_t mipLevels,
+    uint32_t layerCount
 ) {
     VkCommandBuffer commandBuffer = bufferManager->beginImmediate();
 
@@ -32,7 +33,7 @@ void TextureImage::DefaultImageTransitionPolicy::transition(
     barrier.subresourceRange.baseMipLevel = 0;
     barrier.subresourceRange.levelCount = mipLevels;
     barrier.subresourceRange.baseArrayLayer = 0;
-    barrier.subresourceRange.layerCount = 1;
+    barrier.subresourceRange.layerCount = layerCount;
 
     barrier.srcAccessMask = 0;
     barrier.dstAccessMask = 0;
@@ -102,7 +103,23 @@ TextureImage::TextureImage(
         ? VK_IMAGE_ASPECT_DEPTH_BIT
         : VK_IMAGE_ASPECT_COLOR_BIT;
 
-    createView(aspect);
+    viewType = VK_IMAGE_VIEW_TYPE_2D;
+    uint32_t viewLayers = 1;
+
+    if (asset.isCubemap())
+    {
+        viewType = asset.isArray()
+            ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY
+            : VK_IMAGE_VIEW_TYPE_CUBE;
+        viewLayers = layers;
+    }
+    else if (layers > 1)
+    {
+        viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+        viewLayers = layers;
+    }
+
+    createView(aspect, viewType, viewLayers);
 }
 
 TextureImage::TextureImage(
@@ -137,7 +154,6 @@ TextureImage::~TextureImage()
         vkFreeMemory(device, memory, nullptr);
 }
 
-//todo Cubemap
 void TextureImage::createImageFromAsset(
     VkPhysicalDevice physicalDevice,
     BufferManager* bufferManager,
@@ -152,6 +168,11 @@ void TextureImage::createImageFromAsset(
     uint32_t layerCount = asset.getLayers();
     bool isCube = (faceCount == 6);
     layers = layerCount * faceCount;
+
+    if (isCube && (asset.getWidth() != asset.getHeight() || layers < 6 || layers % 6 != 0))
+        throw std::runtime_error("TextureImage: a cubemap needs square faces and a multiple of 6 layers");
+
+    VkImageCreateFlags flags = isCube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
 
     VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 
@@ -170,7 +191,9 @@ void TextureImage::createImageFromAsset(
         usage,
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         image,
-        memory
+        memory,
+        layers,
+        flags
     );
 
     // TRANSITION → TRANSFER_DST
@@ -180,7 +203,8 @@ void TextureImage::createImageFromAsset(
         format,
         VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        mipLevels
+        mipLevels,
+        layers
     );
 
     // Upload mip levels
@@ -213,12 +237,15 @@ void TextureImage::createImageFromAsset(
         format,
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        mipLevels
+        mipLevels,
+        layers
     );
 }
 
 void TextureImage::createView(
-    VkImageAspectFlags aspectFlags
+    VkImageAspectFlags aspectFlags,
+    VkImageViewType viewType,
+    uint32_t layerCount
 )
 {
     imageView = createImageView(
@@ -226,7 +253,9 @@ void TextureImage::createView(
         image,
         format,
         aspectFlags,
-        mipLevels
+        mipLevels,
+        viewType,
+        layerCount
     );
 }
 

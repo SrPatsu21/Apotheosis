@@ -114,7 +114,7 @@ vec4 traceShadowRay(
 
         // Explicit level: the derivatives are undefined inside this loop.
         vec4 baseColor =
-            textureLod(textures[material.baseColorTexture], uv, 0.0) *
+            sampleMaterialTextureLod(material.baseColorTexture, uv, direction, 0.0) *
             material.baseColorFactor;
 
         float alpha = baseColor.a;

@@ -31,6 +31,8 @@
  * @param properties Memory property flags (e.g. DEVICE_LOCAL).
  * @param image (out) Created VkImage handle.
  * @param imageMemory (out) Allocated VkDeviceMemory bound to the image.
+ * @param arrayLayers Number of array layers. A cubemap uses six.
+ * @param flags Extra image create flags, such as cube compatibility.
  *
  * @throws std::runtime_error if image or memory allocation fails.
  */
@@ -46,7 +48,9 @@ void createImage(
     VkImageUsageFlags usage,
     VkMemoryPropertyFlags properties,
     VkImage& image,
-    VkDeviceMemory& imageMemory
+    VkDeviceMemory& imageMemory,
+    uint32_t arrayLayers = 1,
+    VkImageCreateFlags flags = 0
 );
 
 /**
@@ -65,6 +69,8 @@ void createImage(
  * @param format Image format.
  * @param aspectFlags Aspect mask (e.g. COLOR, DEPTH, STENCIL).
  * @param mipLevels Number of mip levels covered by the view.
+ * @param viewType View type. Cubemaps use VK_IMAGE_VIEW_TYPE_CUBE.
+ * @param layerCount Array layers covered by the view. A cubemap uses six.
  *
  * @return VkImageView The created image view.
  *
@@ -75,7 +81,9 @@ VkImageView createImageView(
     VkImage image,
     VkFormat format,
     VkImageAspectFlags aspectFlags,
-    uint32_t mipLevels
+    uint32_t mipLevels,
+    VkImageViewType viewType = VK_IMAGE_VIEW_TYPE_2D,
+    uint32_t layerCount = 1
 );
 
 /**
