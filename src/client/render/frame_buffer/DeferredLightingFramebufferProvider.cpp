@@ -3,13 +3,14 @@
 #include <stdexcept>
 
 void DeferredLightingFramebufferProvider::build(
-    VkImageView lightingView,
+    VkImageView opaqueView,
+    VkImageView transparentView,
     std::size_t framebufferCount,
     std::vector<std::vector<VkImageView>>& attachmentsVector
 )
 {
 #ifndef NDEBUG
-    if (lightingView == VK_NULL_HANDLE)
+    if (opaqueView == VK_NULL_HANDLE || transparentView == VK_NULL_HANDLE)
         throw std::runtime_error("DeferredLightingFramebufferProvider: invalid lighting image view");
 #endif
 
@@ -19,6 +20,6 @@ void DeferredLightingFramebufferProvider::build(
 
     for (std::size_t i = 0; i < framebufferCount; i++)
     {
-        attachmentsVector.push_back({lightingView});
+        attachmentsVector.push_back({opaqueView, transparentView});
     }
 }

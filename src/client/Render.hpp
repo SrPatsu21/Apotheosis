@@ -95,6 +95,8 @@ private:
     void createDescriptorManagers();
     void createCommandAndSyncObjects();
     void createRenderPasses();
+    VkSampleCountFlagBits geometrySampleCount() const;
+    VkSampleCountFlagBits lightSampleCount() const;
     void createSwapchainDependentResources();
     void createGraphicsPipelineObjects();
     void createSyncObjects();

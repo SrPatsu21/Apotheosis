@@ -69,6 +69,11 @@ namespace Config
         // CPU frame cap. 0 leaves pacing to the present mode.
         uint32_t maxFPS = 0;
 
+        // Geometry color and depth samples: 1, 2, 4, 8, 16, 32 or 64.
+        // 1 disables MSAA. The device may provide fewer. The samples stay
+        // in the GBuffer.
+        uint32_t geometrySamples = 4;
+
         bool has(RenderBits bit) const
         {
             return (flags & uint64_t(bit)) != 0;
@@ -81,6 +86,17 @@ namespace Config
         LightType type = LightType::Point;
 
         uint64_t flags = 0;
+
+        // Lighting-pass samples: 1, 2, 4, 8, 16, 32 or 64.
+        // 1 traces one shadow ray on each traced pixel. Above 1, every
+        // sample traces its own ray. The device may provide fewer.
+        uint32_t lightSamples = 1;
+
+        // Screen pixels on each side of one lighting texel. 1 renders
+        // the lighting image at the screen size. 2 renders one texel
+        // for every 2x2 screen pixels, about a quarter of the threads.
+        // Independent of both sample counts.
+        uint32_t shadowStride = 9;
 
         bool has(LightingBits bit) const
         {

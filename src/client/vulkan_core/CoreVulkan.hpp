@@ -270,12 +270,6 @@ private:
         const std::vector<IPhysicalDeviceSelector*>& selectors
     );
 
-    /// Determines the maximum usable MSAA sample count.
-    VkSampleCountFlagBits findMaxLimitedUsableSampleCount(
-        VkSampleCountFlagBits maxDesiredSamples,
-        VkPhysicalDevice physicalDevice
-    );
-
     /// Selects the best physical device available.
     void pickPhysicalDevice(
         const DeviceConfig& config,
@@ -459,6 +453,12 @@ public:
     const VkPhysicalDevice& getPhysicalDevice() const { return physicalDevice; }
     const SwapchainSupportDetails& getSwapchainSupportDetails() const { return swapchainSupportDetails; }
     const VkSampleCountFlagBits& getMsaaSamples() const { return msaaSamples; }
+
+    // Highest supported count that does not exceed maxDesiredSamples.
+    VkSampleCountFlagBits findMaxLimitedUsableSampleCount(
+        VkSampleCountFlagBits maxDesiredSamples,
+        VkPhysicalDevice physicalDevice
+    );
     const VkDevice& getDevice() const { return device; }
     const VkQueue& getGraphicsQueue() const { return graphicsQueue; }
     const VkQueue& getPresentQueue() const { return presentQueue; }

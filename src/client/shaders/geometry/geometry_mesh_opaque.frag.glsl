@@ -52,7 +52,7 @@ layout(location = 2) in vec3 fragWorldPos;
 layout(location = 3) in vec4 fragTangent;
 
 // --------------------------------------------------
-// GBuffer attachments
+// Opaque GBuffer attachments
 // --------------------------------------------------
 
 layout(location = 0) out vec4 outPosition;
@@ -125,7 +125,7 @@ void main()
         material.roughnessFactor;
 
     // --------------------------------------------------
-    // GBuffer
+    // Opaque GBuffer
     // --------------------------------------------------
 
     outPosition =

@@ -12,18 +12,56 @@ layout(std140, set = 0, binding = 0) uniform UniformBufferGlobal
 // =========================================================
 // GBuffer
 // =========================================================
+//
+// The geometry samples stay in these images. There is no resolved copy.
+// sampler2DMS is a different type from sampler2D, so the multisample
+// entry points define GEOMETRY_MULTISAMPLE before including this file.
+// Depth is not sampled: coverage and position come from the color targets.
+// GEOMETRY_SAMPLES is the count actually allocated (constant_id 1).
 
+#ifdef GEOMETRY_MULTISAMPLE
+
+layout(constant_id = 1) const uint GEOMETRY_SAMPLES = 2u;
+
+// ---------------------------------------------------------
+// Opaque GBuffer
+// ---------------------------------------------------------
+layout(set = 1, binding = 0) uniform sampler2DMS gPosition;
+layout(set = 1, binding = 1) uniform sampler2DMS gNormal;
+layout(set = 1, binding = 2) uniform sampler2DMS gAlbedo;
+layout(set = 1, binding = 3) uniform sampler2DMS gMaterial;
+
+// ---------------------------------------------------------
+// Transparent GBuffer
+// ---------------------------------------------------------
+layout(set = 3, binding = 0) uniform sampler2DMS tgPosition;
+layout(set = 3, binding = 1) uniform sampler2DMS tgNormal;
+layout(set = 3, binding = 2) uniform sampler2DMS tgAlbedo;
+layout(set = 3, binding = 3) uniform sampler2DMS tgMaterial;
+
+#else
+
+const uint GEOMETRY_SAMPLES = 1u;
+
+// ---------------------------------------------------------
+// Opaque GBuffer
+// ---------------------------------------------------------
 layout(set = 1, binding = 0) uniform sampler2D gPosition;
 layout(set = 1, binding = 1) uniform sampler2D gNormal;
 layout(set = 1, binding = 2) uniform sampler2D gAlbedo;
 layout(set = 1, binding = 3) uniform sampler2D gMaterial;
-layout(set = 1, binding = 4) uniform sampler2D gDepth;
 
+// ---------------------------------------------------------
 // Transparent GBuffer
+// ---------------------------------------------------------
 layout(set = 3, binding = 0) uniform sampler2D tgPosition;
 layout(set = 3, binding = 1) uniform sampler2D tgNormal;
 layout(set = 3, binding = 2) uniform sampler2D tgAlbedo;
 layout(set = 3, binding = 3) uniform sampler2D tgMaterial;
+
+#endif
+
+#include "gbuffer_fetch.glsl"
 
 // =========================================================
 // Lights

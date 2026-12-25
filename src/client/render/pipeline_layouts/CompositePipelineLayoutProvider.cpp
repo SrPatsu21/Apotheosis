@@ -16,7 +16,9 @@ CompositePipelineLayoutProvider::createPipelineLayouts(
     VkPipelineLayout pipelineLayout;
 
     std::vector<VkDescriptorSetLayout> descriptorLayouts = {
-        ctx.deferredLightingLayout
+        ctx.deferredLightingLayout,
+        ctx.gBufferLayout,
+        ctx.transparentGBufferLayout
     };
 
     GraphicsPipelineHelper::createPipelineLayout(

@@ -5,7 +5,6 @@
 #extension GL_EXT_buffer_reference : require
 
 layout(location = 0) in vec2 fragUV;
-layout(location = 0) out vec4 outColor;
 
 // Resources shared by every variant of the lighting pass
 #include "lighting/lighting_resources.glsl"

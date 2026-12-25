@@ -10,6 +10,7 @@
 #include "raytracing/RayTracingSelector.hpp"
 
 #include <chrono>
+#include <iostream>
 
 namespace
 {
@@ -27,6 +28,54 @@ namespace
 
         return VK_PRESENT_MODE_FIFO_KHR;
     }
+
+    VkSampleCountFlagBits sampleCountFromConfig(uint32_t samples)
+    {
+        if (samples >= 64)
+            return VK_SAMPLE_COUNT_64_BIT;
+        if (samples >= 32)
+            return VK_SAMPLE_COUNT_32_BIT;
+        if (samples >= 16)
+            return VK_SAMPLE_COUNT_16_BIT;
+        if (samples >= 8)
+            return VK_SAMPLE_COUNT_8_BIT;
+        if (samples >= 4)
+            return VK_SAMPLE_COUNT_4_BIT;
+        if (samples >= 2)
+            return VK_SAMPLE_COUNT_2_BIT;
+        return VK_SAMPLE_COUNT_1_BIT;
+    }
+}
+
+VkSampleCountFlagBits Render::geometrySampleCount() const
+{
+    return coreVulkan->findMaxLimitedUsableSampleCount(
+        sampleCountFromConfig(config.render.geometrySamples),
+        coreVulkan->getPhysicalDevice()
+    );
+}
+
+VkSampleCountFlagBits Render::lightSampleCount() const
+{
+    VkSampleCountFlagBits samples = coreVulkan->findMaxLimitedUsableSampleCount(
+        sampleCountFromConfig(config.lighting.lightSamples),
+        coreVulkan->getPhysicalDevice()
+    );
+
+    if (samples == VK_SAMPLE_COUNT_1_BIT)
+        return samples;
+
+    // Per-sample shadow rays need sample-rate shading.
+    VkPhysicalDeviceFeatures features{};
+    vkGetPhysicalDeviceFeatures(
+        coreVulkan->getPhysicalDevice(),
+        &features
+    );
+
+    if (!features.sampleRateShading)
+        return VK_SAMPLE_COUNT_1_BIT;
+
+    return samples;
 }
 
 Render::Render(){
@@ -301,9 +350,24 @@ void Render::createCommandAndSyncObjects(){
 void Render::createRenderPasses(){
     RenderPassManager::Description description1, description2, description3;
 
+    const VkSampleCountFlagBits geometrySamples = geometrySampleCount();
+    const VkSampleCountFlagBits lightSamples = lightSampleCount();
+
+    #ifndef NDEBUG
+        uint32_t shadowStride = config.lighting.shadowStride;
+        if (shadowStride < 1u)
+            shadowStride = 1u;
+
+        std::cout
+            << "Geometry samples: " << static_cast<uint32_t>(geometrySamples)
+            << " | light samples: " << static_cast<uint32_t>(lightSamples)
+            << " | shadow stride: " << shadowStride
+            << std::endl;
+    #endif
+
     GeometryGBufferRenderPassProvider::build(
         description1,
-        coreVulkan->getMsaaSamples(),
+        geometrySamples,
         coreVulkan->getDepthFormat()
     );
     gBufferRenderPassManager = new RenderPassManager(
@@ -313,7 +377,7 @@ void Render::createRenderPasses(){
 
     TransparentGBufferRenderPassProvider::build(
         description2,
-        coreVulkan->getMsaaSamples(),
+        geometrySamples,
         coreVulkan->getDepthFormat()
     );
     transparentRenderPassManager = new RenderPassManager(
@@ -323,7 +387,7 @@ void Render::createRenderPasses(){
 
     DeferredLightingRenderPassProvider::build(
         description3,
-        coreVulkan->getMsaaSamples()
+        lightSamples
     );
     deferredLightRenderPassManager = new RenderPassManager(
         coreVulkan->getDevice(),
@@ -348,12 +412,14 @@ void Render::createSwapchainDependentResources(){
     // GBuffer
     // ==========================
     gBuffer = new GBuffer;
+    const VkSampleCountFlagBits geometrySamples = geometrySampleCount();
+
     gBuffer->create(
         coreVulkan->getDevice(),
         coreVulkan->getPhysicalDevice(),
         swapchainManager->getExtent(),
         coreVulkan->getDepthFormat(),
-        coreVulkan->getMsaaSamples()
+        geometrySamples
     );
 
     gBufferDescriptorManager = new GBufferDescriptorManager(
@@ -392,7 +458,7 @@ void Render::createSwapchainDependentResources(){
         coreVulkan->getDevice(),
         coreVulkan->getPhysicalDevice(),
         swapchainManager->getExtent(),
-        coreVulkan->getMsaaSamples()
+        geometrySamples
     );
 
     transparentGBufferDescriptorManager = new TransparentGBufferDescriptorManager(
@@ -405,7 +471,6 @@ void Render::createSwapchainDependentResources(){
         .albedo = transparentGBuffer->getView(TransparentGBuffer::Attachment::Albedo),
         .normal = transparentGBuffer->getView(TransparentGBuffer::Attachment::Normal),
         .material = transparentGBuffer->getView(TransparentGBuffer::Attachment::Material),
-
         .depth = gBuffer->getView(GBuffer::Attachment::Depth)
     };
     GBufferFramebufferProvider::build(
@@ -427,11 +492,23 @@ void Render::createSwapchainDependentResources(){
     // ==========================
     deferredLightingBuffer = new DeferredLightingBuffer;
 
+    const VkExtent2D lightExtent = lightingImageExtent(
+        swapchainManager->getExtent(),
+        config.lighting.shadowStride
+    );
+
+    #ifndef NDEBUG
+        std::cout
+            << "Lighting image: " << lightExtent.width
+            << "x" << lightExtent.height
+            << std::endl;
+    #endif
+
     deferredLightingBuffer->create(
         coreVulkan->getDevice(),
         coreVulkan->getPhysicalDevice(),
-        swapchainManager->getExtent(),
-        coreVulkan->getMsaaSamples()
+        lightExtent,
+        lightSampleCount()
     );
 
     deferredLightingDescriptorManager =
@@ -444,6 +521,7 @@ void Render::createSwapchainDependentResources(){
 
     DeferredLightingFramebufferProvider::build(
         deferredLightingBuffer->getView(),
+        deferredLightingBuffer->getTransparentView(),
         swapchainManager->getImageViews().size(),
         attachmentsVector
     );
@@ -453,7 +531,7 @@ void Render::createSwapchainDependentResources(){
             coreVulkan->getDevice(),
             deferredLightRenderPassManager->get(),
             swapchainManager->getImageViews().size(),
-            swapchainManager->getExtent(),
+            lightExtent,
             attachmentsVector
         );
 
@@ -480,7 +558,9 @@ void Render::createGraphicsPipelineObjects(){
     PipelineCreationContext pipelineContext{
         .device = coreVulkan->getDevice(),
         .gBufferRenderPass = gBufferRenderPassManager->get(),
-        .msaa = coreVulkan->getMsaaSamples(),
+        .msaa = VK_SAMPLE_COUNT_1_BIT,
+        .geometrySamples = geometrySampleCount(),
+        .lightSamples = lightSampleCount(),
         .supportedFeatures12 = coreVulkan->getSupportedFeatures12(),
         .config = &config
     };
