@@ -96,7 +96,7 @@ namespace Config
         // the lighting image at the screen size. 2 renders one texel
         // for every 2x2 screen pixels, about a quarter of the threads.
         // Independent of both sample counts.
-        uint32_t shadowStride = 9;
+        uint32_t shadowStride = 1;
 
         bool has(LightingBits bit) const
         {
