@@ -61,7 +61,8 @@ uint32_t RenderPassHelper::addDepthAttachment(
 
 uint32_t RenderPassHelper::addResolveAttachment(
     RenderPassManager::Description& description,
-    VkFormat format
+    VkFormat format,
+    VkImageLayout finalLayout
 )
 {
     const uint32_t index =
@@ -75,7 +76,7 @@ uint32_t RenderPassHelper::addResolveAttachment(
         VK_ATTACHMENT_LOAD_OP_DONT_CARE,
         VK_ATTACHMENT_STORE_OP_STORE,
         VK_IMAGE_LAYOUT_UNDEFINED,
-        VK_IMAGE_LAYOUT_PRESENT_SRC_KHR
+        finalLayout
     );
 
     return index;

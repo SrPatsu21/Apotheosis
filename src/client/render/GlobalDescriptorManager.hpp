@@ -4,8 +4,7 @@
 #include <vector>
 
 class CameraBufferManager;
-
-struct AccelerationStructureGPU;
+class IAccelerationBackend;
 
 class GlobalDescriptorManager
 {
@@ -18,13 +17,14 @@ private:
 
 public:
 
+    /**
+     * Set 0: binding 0 is the camera; the ray tracing bindings (1 and up) come
+     * from the acceleration backend.
+     */
     GlobalDescriptorManager(
         VkDevice device,
         CameraBufferManager* cameraBufferManager,
-        AccelerationStructureGPU* blasBuffer,
-        AccelerationStructureGPU* blasInstanceBuffer,
-        AccelerationStructureGPU* tlasGPU,
-        AccelerationStructureGPU* tlasInstanceGPU,
+        IAccelerationBackend* accelerationBackend,
         uint32_t maxFramesInFlight
     );
 

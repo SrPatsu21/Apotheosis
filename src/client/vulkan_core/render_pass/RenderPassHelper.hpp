@@ -32,7 +32,8 @@ public:
 
     static uint32_t addResolveAttachment(
         RenderPassManager::Description& description,
-        VkFormat format
+        VkFormat format,
+        VkImageLayout finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
     );
 
 

@@ -3,6 +3,8 @@
 #include "../../vulkan_core/graphics_pipeline/GraphicsPipelineHelper.hpp"
 #include "../pipeline_layouts/LightingPipelineLayoutProvider.hpp"
 
+#include <cstddef>
+
 void LightingPipelineProvider::createPipelines(
     GraphicsPipelineManager& manager,
     const PipelineCreationContext& ctx
@@ -24,10 +26,36 @@ void LightingPipelineProvider::createPipelines(
         }
     #endif
 
+    // sampler2D and sampler2DMS are different types, and gl_SampleID is
+    // only valid when the lighting pass itself is multisampled.
+    const bool geometryMultisampled =
+        ctx.geometrySamples != VK_SAMPLE_COUNT_1_BIT;
+    const bool lightMultisampled =
+        ctx.lightSamples != VK_SAMPLE_COUNT_1_BIT;
+    const bool hardware =
+        ctx.config->rayTracing.backend == Config::RayTracingBackend::Hardware;
+
+    const char* fragmentShader = "shaders/deferred_lighting.frag.glsl.spv";
+
+    if (hardware && geometryMultisampled && lightMultisampled)
+        fragmentShader = "shaders/deferred_lighting_rayquery_geo_light_ms.frag.glsl.spv";
+    else if (hardware && lightMultisampled)
+        fragmentShader = "shaders/deferred_lighting_rayquery_light_ms.frag.glsl.spv";
+    else if (hardware && geometryMultisampled)
+        fragmentShader = "shaders/deferred_lighting_rayquery_ms.frag.glsl.spv";
+    else if (hardware)
+        fragmentShader = "shaders/deferred_lighting_rayquery.frag.glsl.spv";
+    else if (geometryMultisampled && lightMultisampled)
+        fragmentShader = "shaders/deferred_lighting_geo_light_ms.frag.glsl.spv";
+    else if (lightMultisampled)
+        fragmentShader = "shaders/deferred_lighting_light_ms.frag.glsl.spv";
+    else if (geometryMultisampled)
+        fragmentShader = "shaders/deferred_lighting_ms.frag.glsl.spv";
+
     ShaderLoader shader(
         ctx.device,
         "shaders/deferred_lighting.vert.glsl.spv",
-        "shaders/deferred_lighting.frag.glsl.spv"
+        fragmentShader
     );
     VkPipelineShaderStageCreateInfo shaderStages[2];
     GraphicsPipelineHelper::createVertexStage(
@@ -38,6 +66,66 @@ void LightingPipelineProvider::createPipelines(
         shader.getFragModule(),
         shaderStages[1]
     );
+
+    // constant_id 0 = shadow stride.
+    // constant_id 1 = geometry samples, geometry multisample shaders only.
+    // constant_id 2 = light samples, lighting multisample shaders only.
+    const uint32_t geometrySampleCountValue = static_cast<uint32_t>(
+        ctx.geometrySamples
+    );
+    const uint32_t lightSampleCountValue = static_cast<uint32_t>(
+        ctx.lightSamples
+    );
+    uint32_t shadowStride = 1;
+    if (ctx.config != nullptr && ctx.config->lighting.shadowStride > 1u)
+        shadowStride = ctx.config->lighting.shadowStride;
+
+    struct SpecializationData
+    {
+        uint32_t stride;
+        uint32_t geometrySamples;
+        uint32_t lightSamples;
+    };
+
+    SpecializationData specializationData{
+        shadowStride,
+        geometrySampleCountValue,
+        lightSampleCountValue
+    };
+
+    VkSpecializationMapEntry specializationEntries[3]{};
+    uint32_t specializationCount = 0;
+    specializationEntries[specializationCount].constantID = 0;
+    specializationEntries[specializationCount].offset =
+        offsetof(SpecializationData, stride);
+    specializationEntries[specializationCount].size = sizeof(uint32_t);
+    ++specializationCount;
+
+    if (geometryMultisampled)
+    {
+        specializationEntries[specializationCount].constantID = 1;
+        specializationEntries[specializationCount].offset =
+            offsetof(SpecializationData, geometrySamples);
+        specializationEntries[specializationCount].size = sizeof(uint32_t);
+        ++specializationCount;
+    }
+
+    if (lightMultisampled)
+    {
+        specializationEntries[specializationCount].constantID = 2;
+        specializationEntries[specializationCount].offset =
+            offsetof(SpecializationData, lightSamples);
+        specializationEntries[specializationCount].size = sizeof(uint32_t);
+        ++specializationCount;
+    }
+
+    VkSpecializationInfo specializationInfo{};
+    specializationInfo.mapEntryCount = specializationCount;
+    specializationInfo.pMapEntries = specializationEntries;
+    specializationInfo.dataSize = sizeof(SpecializationData);
+    specializationInfo.pData = &specializationData;
+
+    shaderStages[1].pSpecializationInfo = &specializationInfo;
 
     // ============================================================
     // Pipeline layout
@@ -70,9 +158,14 @@ void LightingPipelineProvider::createPipelines(
 
     VkPipelineMultisampleStateCreateInfo multiSampling;
     GraphicsPipelineHelper::createMultisampleState(
-        ctx.msaa,
+        ctx.lightSamples,
         multiSampling
     );
+
+    // Every configured light sample traces. The geometry pass keeps the
+    // helper's lower fraction; this pass does not.
+    if (lightMultisampled)
+        multiSampling.minSampleShading = 1.0f;
 
     std::vector<VkDynamicState> dynamicStates = {
         VK_DYNAMIC_STATE_VIEWPORT,
@@ -90,18 +183,25 @@ void LightingPipelineProvider::createPipelines(
     depthStencil.depthWriteEnable = VK_FALSE;
     depthStencil.depthCompareOp = VK_COMPARE_OP_ALWAYS;
 
-    VkPipelineColorBlendAttachmentState colorBlendAttachment{};
-    colorBlendAttachment.blendEnable = VK_FALSE;
-    colorBlendAttachment.colorWriteMask =
-        VK_COLOR_COMPONENT_R_BIT |
-        VK_COLOR_COMPONENT_G_BIT |
-        VK_COLOR_COMPONENT_B_BIT |
-        VK_COLOR_COMPONENT_A_BIT;
-    VkPipelineColorBlendStateCreateInfo colorBlending;
-    GraphicsPipelineHelper::createColorBlendState(
-        colorBlendAttachment,
-        colorBlending
-    );
+    // Opaque light, then transparent light. Both stay unblended.
+    VkPipelineColorBlendAttachmentState colorBlendAttachments[2]{};
+
+    for (VkPipelineColorBlendAttachmentState& attachment : colorBlendAttachments)
+    {
+        attachment.blendEnable = VK_FALSE;
+        attachment.colorWriteMask =
+            VK_COLOR_COMPONENT_R_BIT |
+            VK_COLOR_COMPONENT_G_BIT |
+            VK_COLOR_COMPONENT_B_BIT |
+            VK_COLOR_COMPONENT_A_BIT;
+    }
+
+    VkPipelineColorBlendStateCreateInfo colorBlending{};
+    colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    colorBlending.logicOpEnable = VK_FALSE;
+    colorBlending.logicOp = VK_LOGIC_OP_COPY;
+    colorBlending.attachmentCount = 2;
+    colorBlending.pAttachments = colorBlendAttachments;
 
     VkPipelineInputAssemblyStateCreateInfo inputAssembly;
     GraphicsPipelineHelper::createInputAssemblyState(

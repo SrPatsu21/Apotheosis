@@ -42,6 +42,13 @@ struct MaterialCPU
     uint32_t metallicRoughness;
 };
 
+// Top two bits of a texture index select the sampler in the material set.
+// 0 = sampler2D, 1 = samplerCube, 2 = samplerCubeArray. The low bits are the index.
+constexpr uint32_t TextureKindShift = 30u;
+constexpr uint32_t TextureKindCube = 1u << TextureKindShift;
+constexpr uint32_t TextureKindCubeArray = 2u << TextureKindShift;
+constexpr uint32_t TextureIndexMask = (1u << TextureKindShift) - 1u;
+
 struct MaterialGPU
 {
     glm::vec4 baseColorFactor; // 16

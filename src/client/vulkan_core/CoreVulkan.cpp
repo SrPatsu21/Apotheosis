@@ -26,6 +26,7 @@ CoreVulkan::CoreVulkan(
     // Vulkan 1.0 required features
     config.requiredFeatures.samplerAnisotropy = VK_TRUE;
     config.requiredFeatures.independentBlend = VK_TRUE;
+    config.requiredFeatures.imageCubeArray = VK_TRUE;
     // config.requiredFeatures.geometryShader = VK_TRUE;
 
     // Vulkan 1.0 optional features
@@ -278,6 +279,60 @@ SwapchainSupportDetails CoreVulkan::querySwapchainSupport(
     return swapchainSupportDetails;
 }
 
+RayTracingSupport CoreVulkan::queryRayTracingSupport(
+    VkPhysicalDevice physicalDevice
+) {
+    RayTracingSupport support{};
+
+    uint32_t count = 0;
+    vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &count, nullptr);
+
+    std::vector<VkExtensionProperties> available(count);
+    vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &count, available.data());
+
+    auto has = [&](const char* name)
+    {
+        for (const auto& extension : available)
+            if (std::strcmp(name, extension.extensionName) == 0)
+                return true;
+        return false;
+    };
+
+    // The feature structs below may only be chained when the extension exists.
+    if (!has(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) ||
+        !has(VK_KHR_RAY_QUERY_EXTENSION_NAME) ||
+        !has(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME))
+        return support;
+
+    VkPhysicalDeviceRayQueryFeaturesKHR rayQuery{};
+    rayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructure{};
+    accelerationStructure.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+    accelerationStructure.pNext = &rayQuery;
+
+    VkPhysicalDeviceFeatures2 features2{};
+    features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    features2.pNext = &accelerationStructure;
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &features2);
+
+    if (!accelerationStructure.accelerationStructure || !rayQuery.rayQuery)
+        return support;
+
+    VkPhysicalDeviceAccelerationStructurePropertiesKHR properties{};
+    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
+
+    VkPhysicalDeviceProperties2 properties2{};
+    properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties2.pNext = &properties;
+    vkGetPhysicalDeviceProperties2(physicalDevice, &properties2);
+
+    support.hardwareRayQuery = true;
+    support.minScratchOffsetAlignment = properties.minAccelerationStructureScratchOffsetAlignment;
+
+    return support;
+}
+
 QueueFamilyIndices CoreVulkan::findQueueFamilies(
     VkPhysicalDevice physicalDevice
 ) {
@@ -402,6 +457,15 @@ bool CoreVulkan::isDeviceSuitable(
         throw std::runtime_error(
             "Device does not support required independent blend."
         );
+    }
+
+    if (config.requiredFeatures.imageCubeArray && !supported2.features.imageCubeArray)
+    {
+        #ifndef NDEBUG
+            std::cout << "  REJECTED: imageCubeArray" << std::endl;
+        #endif
+
+        return false;
     }
 
     // if (config.requiredFeatures.geometryShader && !supported2.features.geometryShader) {
@@ -592,6 +656,8 @@ void CoreVulkan::pickPhysicalDevice(
     }
     physicalDevice = bestDevice;
 
+    rayTracingSupport = queryRayTracingSupport(physicalDevice);
+
     // Query supported Vulkan 1.2 features of selected GPU
     supportedFeatures12 = {};
     supportedFeatures12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
@@ -663,6 +729,9 @@ void CoreVulkan::createLogicalDevice(
     if (config.requiredFeatures.samplerAnisotropy && !supported2.features.samplerAnisotropy)
         throw std::runtime_error("Device does not support required sampler anisotropy.");
 
+    if (config.requiredFeatures.imageCubeArray && !supported2.features.imageCubeArray)
+        throw std::runtime_error("Device does not support required image cube array.");
+
     // if (config.requiredFeatures.geometryShader && !supported2.features.geometryShader)
     //     throw std::runtime_error("Device does not support required geometry shader.");
 
@@ -686,6 +755,11 @@ void CoreVulkan::createLogicalDevice(
         config.requiredFeatures.samplerAnisotropy ||
         (config.optionalFeatures.samplerAnisotropy &&
         supported2.features.samplerAnisotropy);
+
+    enabledFeatures.imageCubeArray =
+        config.requiredFeatures.imageCubeArray ||
+        (config.optionalFeatures.imageCubeArray &&
+        supported2.features.imageCubeArray);
 
     enabledFeatures.independentBlend =
         config.requiredFeatures.independentBlend ||
@@ -737,13 +811,36 @@ void CoreVulkan::createLogicalDevice(
     enabled2.features = enabledFeatures;
     enabled2.pNext = &enabled12;
 
+    std::vector<const char*> extensions = config.extensions;
+
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructureFeatures{};
+    VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatures{};
+
+    rayTracingEnabled = config.optionalHardwareRayTracing && rayTracingSupport.hardwareRayQuery;
+
+    if (rayTracingEnabled)
+    {
+        extensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+        extensions.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
+        extensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+
+        accelerationStructureFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+        accelerationStructureFeatures.accelerationStructure = VK_TRUE;
+
+        rayQueryFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+        rayQueryFeatures.rayQuery = VK_TRUE;
+
+        enabled12.pNext = &accelerationStructureFeatures;
+        accelerationStructureFeatures.pNext = &rayQueryFeatures;
+    }
+
     VkDeviceCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     createInfo.pQueueCreateInfos = queueCreateInfos.data();
     createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
     createInfo.pEnabledFeatures = nullptr;
-    createInfo.enabledExtensionCount = static_cast<uint32_t>(config.extensions.size());
-    createInfo.ppEnabledExtensionNames = config.extensions.data();
+    createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+    createInfo.ppEnabledExtensionNames = extensions.data();
     createInfo.pNext = &enabled2;
 
     VkResult result = vkCreateDevice(

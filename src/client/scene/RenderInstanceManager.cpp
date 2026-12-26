@@ -21,7 +21,7 @@ RenderInstanceManager::RenderInstanceManager(
 }
 
 RenderInstanceRegistration* RenderInstanceManager::createRenderInstance(
-    std::shared_ptr<Mesh> mesh
+    Mesh* mesh
 ){
     instances.emplace_back();
 
@@ -72,7 +72,7 @@ bool RenderInstanceManager::removeRenderInstance(
 };
 
 void RenderInstanceManager::addInstance(
-    std::shared_ptr<Mesh> mesh,
+    Mesh* mesh,
     RenderInstance* instance
 ) {
     instance->getRegistrations().reserve(mesh->getSubMeshes().size());
@@ -125,15 +125,14 @@ void RenderInstanceManager::addInstance(
             auto batch = std::make_unique<RenderBatch>(key);
             auto* batchPtr = batch.get();
 
-            auto blas = resourceManager->getAccelerationStructureManager()->getBLAS(
-                SubMeshKey{ mesh->getAssetHandle(), key.subMeshIndex }
-            );
+            const BLASHandle blas = resourceManager->getAccelerationBackend()->getBLAS(
+                    SubMeshKey{ mesh->getAssetHandle(), key.subMeshIndex }
+                );
 
-            if (!blas && meshes[i].indexCount >= 3)
+            if (blas == INVALID_BLAS && meshes[i].indexCount >= 3)
                 throw std::runtime_error("RenderInstanceManager: submesh has no BLAS");
 
-
-            batchPtr->setBLAS(std::move(blas));
+            batchPtr->setBLAS(blas);
 
             batches_map.emplace(key, std::move(batch));
 
@@ -236,54 +235,32 @@ void RenderInstanceManager::rebuildSortedBatches()
               << " blend: " << blendCount << std::endl;
 #endif
 
-    rebuildTLAS();
-
     batches_dirty = false;
 }
 
-// TODO: Runs from rebuildSortedBatches() (when batches change) and again
-// every frame from Render::updateInstances(). Pick one.
-// TODO: `tlas = manager->getTLAS()` copies every node and instance vector on
-// each rebuild. Nothing reads this copy; remove the member or share it.
-void RenderInstanceManager::rebuildTLAS()
+void RenderInstanceManager::rebuildTLAS(uint32_t frame)
 {
-    auto* accelerationStructureManager = resourceManager->getAccelerationStructureManager();
-
-    std::vector<TLASBuildInput> inputs;
-    inputs.reserve(instances.size());
+    std::vector<AccelerationInstance> list;
+    list.reserve(instances.size());
 
     for (RenderInstance& instance : instances)
     {
-        const glm::mat4& model = instance.getModelMatrix();
-
-        // Shared by every submesh of this instance.
-        const glm::mat4 inverseModel = glm::inverse(model);
-
         for (const BatchRegistration& registration : instance.getRegistrations())
         {
             const RenderBatch* batch = registration.renderBatch;
 
-            if (!batch || !batch->getBLAS())
+            if (!batch || batch->getBLAS() == INVALID_BLAS)
                 continue;
 
-            const Mesh& mesh = *batch->getKey().mesh;
-
-            TLASBuildInput input{};
-            input.bounds = transformAABB(batch->getBLAS()->getBounds(), model);
-            input.inverseTransform = inverseModel;
-            input.blasIndex = batch->getBLAS()->index;
-            input.submeshIndex = batch->getKey().subMeshIndex;
-            inputs.emplace_back(input);
-
-            inputs.emplace_back(input);
+            list.push_back({
+                instance.getModelMatrix(),
+                batch->getBLAS(),
+                batch->getKey().subMeshIndex
+            });
         }
     }
 
-    accelerationStructureManager->recreateTLAS(
-        inputs
-    );
-
-    tlas = accelerationStructureManager->getTLAS();
+    resourceManager->getAccelerationBackend()->updateTLAS(frame, list);
 }
 // ========================
 // BatchKey helpers

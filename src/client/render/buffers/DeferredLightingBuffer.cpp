@@ -3,6 +3,38 @@
 
 #include <stdexcept>
 
+void DeferredLightingBuffer::createTarget(
+    VkDevice device,
+    VkPhysicalDevice physicalDevice,
+    VkSampleCountFlagBits sampleCount,
+    Target& target
+)
+{
+    createImage(
+        physicalDevice,
+        device,
+        extent.width,
+        extent.height,
+        1,
+        sampleCount,
+        VK_FORMAT_R16G16B16A16_SFLOAT,
+        VK_IMAGE_TILING_OPTIMAL,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+        VK_IMAGE_USAGE_SAMPLED_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        target.image,
+        target.memory
+    );
+
+    target.view = createImageView(
+        device,
+        target.image,
+        VK_FORMAT_R16G16B16A16_SFLOAT,
+        VK_IMAGE_ASPECT_COLOR_BIT,
+        1
+    );
+}
+
 void DeferredLightingBuffer::create(
     VkDevice device,
     VkPhysicalDevice physicalDevice,
@@ -13,33 +45,8 @@ void DeferredLightingBuffer::create(
     this->extent = extent;
     this->samples = samples;
 
-    createImage(
-        physicalDevice,
-        device,
-        extent.width,
-        extent.height,
-        1,
-        samples,
-        VK_FORMAT_R16G16B16A16_SFLOAT,
-        VK_IMAGE_TILING_OPTIMAL,
-        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-        VK_IMAGE_USAGE_SAMPLED_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        image,
-        memory
-    );
-
-    view = createImageView(
-        device,
-        image,
-        VK_FORMAT_R16G16B16A16_SFLOAT,
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        1
-    );
-
-    // ------------------------------------------------------------
-    // Sampler
-    // ------------------------------------------------------------
+    createTarget(device, physicalDevice, samples, opaque);
+    createTarget(device, physicalDevice, samples, transparent);
 
     VkSamplerCreateInfo samplerInfo{};
     samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -78,6 +85,30 @@ void DeferredLightingBuffer::create(
     }
 }
 
+void DeferredLightingBuffer::destroyTarget(
+    VkDevice device,
+    Target& target
+)
+{
+    if (target.view != VK_NULL_HANDLE)
+    {
+        vkDestroyImageView(device, target.view, nullptr);
+        target.view = VK_NULL_HANDLE;
+    }
+
+    if (target.image != VK_NULL_HANDLE)
+    {
+        vkDestroyImage(device, target.image, nullptr);
+        target.image = VK_NULL_HANDLE;
+    }
+
+    if (target.memory != VK_NULL_HANDLE)
+    {
+        vkFreeMemory(device, target.memory, nullptr);
+        target.memory = VK_NULL_HANDLE;
+    }
+}
+
 void DeferredLightingBuffer::destroy(VkDevice device)
 {
     if (sampler != VK_NULL_HANDLE)
@@ -86,21 +117,6 @@ void DeferredLightingBuffer::destroy(VkDevice device)
         sampler = VK_NULL_HANDLE;
     }
 
-    if (view != VK_NULL_HANDLE)
-    {
-        vkDestroyImageView(device, view, nullptr);
-        view = VK_NULL_HANDLE;
-    }
-
-    if (image != VK_NULL_HANDLE)
-    {
-        vkDestroyImage(device, image, nullptr);
-        image = VK_NULL_HANDLE;
-    }
-
-    if (memory != VK_NULL_HANDLE)
-    {
-        vkFreeMemory(device, memory, nullptr);
-        memory = VK_NULL_HANDLE;
-    }
+    destroyTarget(device, opaque);
+    destroyTarget(device, transparent);
 }

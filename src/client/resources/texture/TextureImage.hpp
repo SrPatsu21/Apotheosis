@@ -21,6 +21,7 @@ public:
          * @param oldLayout Current image layout.
          * @param newLayout Target image layout.
          * @param mipLevels Number of mip levels affected.
+         * @param layerCount Array layers affected. A cubemap passes six.
          */
         virtual void transition(
             BufferManager* bufferManager,
@@ -28,7 +29,8 @@ public:
             VkFormat format,
             VkImageLayout oldLayout,
             VkImageLayout newLayout,
-            uint32_t mipLevels
+            uint32_t mipLevels,
+            uint32_t layerCount = 1
         ) = 0;
     };
 
@@ -55,7 +57,8 @@ public:
             VkFormat format,
             VkImageLayout oldLayout,
             VkImageLayout newLayout,
-            uint32_t mipLevels
+            uint32_t mipLevels,
+            uint32_t layerCount = 1
         ) override;
 
     private:
@@ -73,6 +76,7 @@ private:
     uint32_t mipLevels{0};
     uint32_t layers{1};
     VkFormat format{VK_FORMAT_UNDEFINED};
+    VkImageViewType viewType{VK_IMAGE_VIEW_TYPE_2D};
     uint32_t index{0};
 
     /**
@@ -108,9 +112,13 @@ private:
      *
      * @param aspectFlags VkImageAspectFlags (e.g. VK_IMAGE_ASPECT_COLOR_BIT
      *                    or VK_IMAGE_ASPECT_DEPTH_BIT).
+     * @param viewType 2D, cube, or cube array.
+     * @param layerCount Layers the view covers.
      */
     void createView(
-        VkImageAspectFlags aspectFlags
+        VkImageAspectFlags aspectFlags,
+        VkImageViewType viewType,
+        uint32_t layerCount
     );
 
 public:
@@ -168,6 +176,12 @@ public:
     VkImage getImage() const { return image; }
     uint32_t getMipLevels() const { return mipLevels; }
     VkFormat getFormat() const { return format; }
+    VkImageViewType getViewType() const { return viewType; }
+    bool isCubemap() const
+    {
+        return viewType == VK_IMAGE_VIEW_TYPE_CUBE
+            || viewType == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY;
+    }
     VkSampler getSampler() const { return sampler; }
     uint32_t getIndex() const { return index; }
 };

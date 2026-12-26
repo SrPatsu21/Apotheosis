@@ -7,6 +7,7 @@ void TransparentGBufferRenderPassProvider::build(
     VkFormat depthFormat
 )
 {
+    // Same sample count as the opaque pass: they share the depth image.
     const uint32_t position =
         RenderPassHelper::addColorAttachment(
             description,

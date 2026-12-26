@@ -54,6 +54,14 @@ const std::vector<const char*> validationLayers = {
     "VK_LAYER_KHRONOS_validation"
 };
 
+struct RayTracingSupport
+{
+    // True when the device can build acceleration structures and trace rays
+    // from shaders (ray query). The rest is valid only then.
+    bool hardwareRayQuery = false;
+    uint32_t minScratchOffsetAlignment = 0;
+};
+
 /**
  * @brief Holds queue family indices required by the engine.
  *
@@ -120,6 +128,9 @@ protected:
         // VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, // * Provides a mechanism for high-precision timestamps for better timing and synchronization in applications
         // VK_KHR_MULTIVIEW_EXTENSION_NAME, // * Enables rendering to multiple views within a single pass, useful for VR and stereoscopic rendering
     };
+
+    RayTracingSupport rayTracingSupport{};
+    bool rayTracingEnabled = false;
 public:
     /**
      * @brief Configuration data used during Vulkan instance creation.
@@ -169,6 +180,7 @@ public:
         // Vulkan 1.2 features
         VkPhysicalDeviceVulkan12Features requiredFeatures12{};
         VkPhysicalDeviceVulkan12Features optionalFeatures12{};
+        bool optionalHardwareRayTracing = true;
     };
 
     /**
@@ -258,12 +270,6 @@ private:
         const std::vector<IPhysicalDeviceSelector*>& selectors
     );
 
-    /// Determines the maximum usable MSAA sample count.
-    VkSampleCountFlagBits findMaxLimitedUsableSampleCount(
-        VkSampleCountFlagBits maxDesiredSamples,
-        VkPhysicalDevice physicalDevice
-    );
-
     /// Selects the best physical device available.
     void pickPhysicalDevice(
         const DeviceConfig& config,
@@ -273,6 +279,10 @@ private:
     /// Creates the Vulkan logical device.
     void createLogicalDevice(
         const DeviceConfig& config
+    );
+
+    static RayTracingSupport queryRayTracingSupport(
+        VkPhysicalDevice physicalDevice
     );
 
     /// Releases all Vulkan resources owned by this instance.
@@ -443,6 +453,12 @@ public:
     const VkPhysicalDevice& getPhysicalDevice() const { return physicalDevice; }
     const SwapchainSupportDetails& getSwapchainSupportDetails() const { return swapchainSupportDetails; }
     const VkSampleCountFlagBits& getMsaaSamples() const { return msaaSamples; }
+
+    // Highest supported count that does not exceed maxDesiredSamples.
+    VkSampleCountFlagBits findMaxLimitedUsableSampleCount(
+        VkSampleCountFlagBits maxDesiredSamples,
+        VkPhysicalDevice physicalDevice
+    );
     const VkDevice& getDevice() const { return device; }
     const VkQueue& getGraphicsQueue() const { return graphicsQueue; }
     const VkQueue& getPresentQueue() const { return presentQueue; }
@@ -450,4 +466,6 @@ public:
     const std::vector<const char*>& getDeviceExtensions() const { return DEVICE_EXTENSIONS; }
     const VkDeviceSize getAtomSize() const { return atomSize; }
     const VkPhysicalDeviceVulkan12Features& getSupportedFeatures12() const { return supportedFeatures12; }
+    const RayTracingSupport& getRayTracingSupport() const { return rayTracingSupport; }
+    bool isHardwareRayTracingEnabled() const { return rayTracingEnabled; }
 };

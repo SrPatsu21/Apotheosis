@@ -3,7 +3,9 @@
 void CompositeRecord::record(
     VkCommandBuffer cmd,
     GraphicsPipelineManager* graphicsPipeline,
-    VkDescriptorSet deferredLightingSet
+    VkDescriptorSet deferredLightingSet,
+    VkDescriptorSet gBufferSet,
+    VkDescriptorSet transparentGBufferSet
 )
 {
 
@@ -22,7 +24,9 @@ void CompositeRecord::record(
     );
 
     VkDescriptorSet descriptorSets[] = {
-        deferredLightingSet
+        deferredLightingSet,
+        gBufferSet,
+        transparentGBufferSet
     };
 
     vkCmdBindDescriptorSets(
@@ -30,7 +34,7 @@ void CompositeRecord::record(
         VK_PIPELINE_BIND_POINT_GRAPHICS,
         layout,
         0,
-        1,
+        3,
         descriptorSets,
         0,
         nullptr

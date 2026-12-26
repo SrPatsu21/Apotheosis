@@ -8,7 +8,7 @@
 
 struct BatchKey
 {
-    std::shared_ptr<Mesh> mesh;
+    Mesh* mesh = nullptr;
     uint32_t subMeshIndex = 0;
     uint32_t material;
     GraphicsPipelineManager::PipelineFlags pipelineFlags;
@@ -29,7 +29,7 @@ struct BatchKeyHasher
         };
 
         hash_combine(std::hash<GraphicsPipelineManager::PipelineFlags>()(key.pipelineFlags));
-        hash_combine(std::hash<Mesh*>()(key.mesh.get()));
+        hash_combine(std::hash<Mesh*>()(key.mesh));
         hash_combine(std::hash<uint32_t>()(key.subMeshIndex));
         hash_combine(std::hash<uint32_t>()(key.material));
 
@@ -52,8 +52,8 @@ inline bool BatchKey::operator<(
     if (material != other.material)
         return material < other.material;
 
-    if (mesh.get() != other.mesh.get())
-        return mesh.get() < other.mesh.get();
+    if (mesh != other.mesh)
+        return mesh < other.mesh;
 
     return subMeshIndex < other.subMeshIndex;
 }

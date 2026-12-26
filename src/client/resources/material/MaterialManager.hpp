@@ -5,13 +5,14 @@
 #include "MaterialDescriptorManager.hpp"
 #include "Material.hpp"
 
+#include "common/assets/AssetIdentity.hpp"
+
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-class Mesh;
 class TextureManager;
 
 class MaterialManager
@@ -29,7 +30,7 @@ public:
     ~MaterialManager();
 
     uint32_t createMaterial(
-        Mesh* mesh,
+        AssetHandle asset,
         uint32_t aiMaterialIndex,
         const MaterialData& material
     );
@@ -59,12 +60,12 @@ private:
 
     struct MaterialKey
     {
-        Mesh* mesh;
+        AssetHandle asset;
         uint32_t aiMaterialIndex;
 
         bool operator==(const MaterialKey& other) const
         {
-            return mesh == other.mesh && aiMaterialIndex == other.aiMaterialIndex;
+            return asset == other.asset && aiMaterialIndex == other.aiMaterialIndex;
         }
     };
 
@@ -72,7 +73,7 @@ private:
     {
         std::size_t operator()(const MaterialKey& key) const
         {
-            std::size_t h1 = std::hash<Mesh*>{}(key.mesh);
+            std::size_t h1 = std::hash<AssetHandle>{}(key.asset);
             std::size_t h2 = std::hash<uint32_t>{}(key.aiMaterialIndex);
 
             return h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
@@ -84,7 +85,10 @@ private:
     VkDevice device{};
 
     BufferManager* bufferManager{};
+    TextureManager* textureManager{};
     std::unique_ptr<MaterialDescriptorManager> descriptorManager;
+
+    uint32_t textureHandle(uint32_t index) const;
 
     std::unordered_map<
         MaterialKey,

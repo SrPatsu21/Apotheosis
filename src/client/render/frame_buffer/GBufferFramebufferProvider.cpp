@@ -1,5 +1,7 @@
 #include "GBufferFramebufferProvider.hpp"
 
+#include <vector>
+
 void GBufferFramebufferProvider::build(
     const GBufferAttachments& attachments,
     std::size_t swapchainImageViewsSize,

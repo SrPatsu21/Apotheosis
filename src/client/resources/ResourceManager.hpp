@@ -5,17 +5,18 @@
 #include <string>
 
 #include "mesh/Mesh.hpp"
-#include "../../common/assets/AssimpModelLoader.hpp"
 
 #include "material/MaterialManager.hpp"
 
 #include "texture/TextureManager.hpp"
 #include "texture/SamplerManager.hpp"
 
-#include "../raytracing/shader_bvh/AccelerationStructureManager.hpp"
+#include "../raytracing/IAccelerationBackend.hpp"
 #include "common/accel/config/accelerationStructureConfig.hpp"
+#include "../ConfigTable.hpp"
 
 #include "common/assets/AssetStore.hpp"
+#include "common/assets/MeshImportData.hpp"
 
 class ResourceManager
 {
@@ -31,20 +32,22 @@ private:
     TextureManager textureManager;
     MaterialManager materialManager;
 
-    AccelerationStructureManager<DefaultTLASBuilder, DefaultBLASBuilder>* accelerationStructureManager;
+    std::unique_ptr<IAccelerationBackend> accelerationBackend;
 
-    // TODO: Models are never unloaded individually (removing one costs more than
-    // keeping it). Replace the weak_ptr map and CleanupMaps() with plain owning
-    // storage plus a single clear-all path, and make the acceleration manager
-    // reset its offsets and counters on clear.
-    std::unordered_map<AssetHandle, std::weak_ptr<Mesh>> meshes;
+    // OR-ed into the mesh vertex and index buffers. Hardware BLAS builds read
+    // those buffers, so they need the acceleration-structure input usage.
+    VkBufferUsageFlags meshBufferUsage = 0;
+
+    // Owns every mesh until clear(). Callers keep a Mesh* and do not delete it.
+    std::unordered_map<AssetHandle, std::unique_ptr<Mesh>> meshes;
 
 public:
 
     ResourceManager(
         VkPhysicalDevice physicalDevice,
         VkDevice device,
-        BufferManager* bufferManager
+        BufferManager* bufferManager,
+        const Config::ConfigTable& config
     );
 
     ~ResourceManager();
@@ -53,11 +56,12 @@ public:
             return bufferManager;
     };
 
-    // TODO: getMesh does too much (import, GPU upload, materials, material index
-    // remapping, BLAS creation). Split it into stages.
-    // TODO: The Mesh is created before its SubMeshes get their final material
-    // indices (two-phase init through setSubMeshes). Remap before constructing it.
-    std::shared_ptr<Mesh> getMesh(const std::string& assetId);
+    // Non-owning. The pointer stays valid until clear() or destruction.
+    Mesh* getMesh(const std::string& assetId);
+
+    // Drops every loaded mesh and resets the acceleration backend.
+    // Pointers from getMesh are invalid after this.
+    void clear();
 
     AssetStore& getAssetStore() { return assetStore; }
 
@@ -65,17 +69,14 @@ public:
 
     MaterialManager* getMaterialManager(){ return &materialManager; }
 
-    AccelerationStructureManager<DefaultTLASBuilder, DefaultBLASBuilder>* getAccelerationStructureManager(){
-        return accelerationStructureManager;
+    IAccelerationBackend* getAccelerationBackend() {
+        return accelerationBackend.get();
     }
 
-    template<typename Map>
-    void CleanupMap(Map& map)
-    {
-        std::erase_if(map, [](const auto& item) {
-            return item.second.expired();
-        });
-    }
+private:
 
-    void CleanupMaps();
+    std::vector<uint32_t> createMaterials(
+        AssetHandle asset,
+        const MeshImportData& importData
+    );
 };

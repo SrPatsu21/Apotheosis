@@ -7,7 +7,8 @@ class DeferredLightingFramebufferProvider
 public:
 
     static void build(
-        VkImageView lightingView,
+        VkImageView opaqueView,
+        VkImageView transparentView,
         std::size_t framebufferCount,
         std::vector<std::vector<VkImageView>>& attachmentsVector
     );

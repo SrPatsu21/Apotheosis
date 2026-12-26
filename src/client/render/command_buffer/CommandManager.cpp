@@ -238,12 +238,14 @@ void CommandManager::buildTransparentGBufferClearValues(
 void CommandManager::buildLightingClearValues(
     std::vector<VkClearValue>& clearValues
 ) {
-    clearValues.resize(1);
+    clearValues.resize(2);
 
+    // Alpha 0 means this pixel was not traced. The shader overwrites both.
     VkClearValue color{};
-    color.color = {{0.4f, 1.0f, 1.0f, 1.0f}};
+    color.color = {{0.0f, 0.0f, 0.0f, 0.0f}};
 
     clearValues[0] = color;
+    clearValues[1] = color;
 }
 
 void CommandManager::buildCompositeClearValues(
@@ -328,6 +330,7 @@ void CommandManager::recordCommandBuffer(
     TransparentGBufferDescriptorManager* transparentGBufferDescriptorManager,
     MaterialManager* materialManager,
     LightInstanceManager* lightInstanceManager,
+    IAccelerationBackend* accelerationBackend,
     DeferredLightingDescriptorManager* deferredLightingDescriptorManager,
     const std::vector<ParticleData>& particlesData,
     const std::vector<IClearValueProvider*>& clearProviders,
@@ -343,6 +346,9 @@ void CommandManager::recordCommandBuffer(
 
     VkCommandBuffer cmd = commandBuffers[imageIndex];
     beginCommandBuffer(cmd);
+
+    // Before any render pass: the hardware backend builds the TLAS here.
+    accelerationBackend->recordBuild(cmd, currentFrame);
 
     VkDescriptorSet globalSet = globalDescriptorManager->getDescriptorSets()[currentFrame];
     std::vector<VkClearValue> clearValues;
@@ -433,21 +439,35 @@ void CommandManager::recordCommandBuffer(
     {
         buildLightingClearValues(clearValues);
 
+        const VkExtent2D lightExtent = lightingImageExtent(
+            extent,
+            config.lighting.shadowStride
+        );
+
         beginRenderPass(
             cmd,
             deferredLightRenderPass,
             deferredLightingFramebuffers[imageIndex],
-            extent,
+            lightExtent,
             clearValues,
             VK_SUBPASS_CONTENTS_INLINE
         );
 
-        setViewportAndScissor(
-            cmd,
-            graphicsPipeline,
-            viewportProviders,
-            scissorProviders
-        );
+        // The lighting image is the stride lattice. The viewport has to
+        // match it, or the rasterizer still emits a full-screen warp.
+        VkViewport lightViewport{};
+        lightViewport.x = 0.0f;
+        lightViewport.y = 0.0f;
+        lightViewport.width = static_cast<float>(lightExtent.width);
+        lightViewport.height = static_cast<float>(lightExtent.height);
+        lightViewport.minDepth = 0.0f;
+        lightViewport.maxDepth = 1.0f;
+        vkCmdSetViewport(cmd, 0, 1, &lightViewport);
+
+        VkRect2D lightScissor{};
+        lightScissor.offset = {0, 0};
+        lightScissor.extent = lightExtent;
+        vkCmdSetScissor(cmd, 0, 1, &lightScissor);
 
         VkDescriptorSet gBufferSet = gBufferDescriptorManager->getDescriptorSet();
         VkDescriptorSet transparentGBufferSet = transparentGBufferDescriptorManager->getDescriptorSet();
@@ -491,11 +511,15 @@ void CommandManager::recordCommandBuffer(
         );
 
         VkDescriptorSet deferredLightingSet = deferredLightingDescriptorManager->getDescriptorSet();
+        VkDescriptorSet gBufferSet = gBufferDescriptorManager->getDescriptorSet();
+        VkDescriptorSet transparentGBufferSet = transparentGBufferDescriptorManager->getDescriptorSet();
 
         CompositeRecord::record(
             cmd,
             graphicsPipeline,
-            deferredLightingSet
+            deferredLightingSet,
+            gBufferSet,
+            transparentGBufferSet
         );
     }
 

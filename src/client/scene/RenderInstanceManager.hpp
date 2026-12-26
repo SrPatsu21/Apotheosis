@@ -5,8 +5,7 @@
 #include "instance/RenderInstance.hpp"
 #include "../render/RenderBatch.hpp"
 #include "../render/GraphicsPipelineManager.hpp"
-#include "../raytracing/shader_bvh/AccelerationStructureManager.hpp"
-#include "common/accel/config/accelerationStructureConfig.hpp"
+#include "../raytracing/AccelerationBackendFactory.hpp"
 #include "../render/BatchKey.hpp"
 #include "instance/RenderInstanceRegistration.hpp"
 
@@ -30,14 +29,13 @@ private:
     std::unordered_map<BatchKey, std::unique_ptr<RenderBatch>, BatchKeyHasher> batches_map;
     std::vector<RenderBatch*> batches_sorted;
     std::vector<RenderInstance> instances;
-    AS<DefaultTLASNode, TLASInstance> tlas;
     BatchRanges batchRanges;
     bool batches_dirty = true;
 
     ResourceManager* resourceManager;
 
     void addInstance(
-        std::shared_ptr<Mesh> mesh,
+        Mesh* mesh,
         RenderInstance* instance
     );
 
@@ -47,7 +45,7 @@ private:
 
 public:
     RenderInstanceRegistration* createRenderInstance(
-        std::shared_ptr<Mesh> mesh
+        Mesh* mesh
     );
 
     bool removeRenderInstance(
@@ -77,11 +75,8 @@ public:
 
     void rebuildSortedBatches();
 
-    // TODO: Runs from rebuildSortedBatches() (when batches change) and again
-    // every frame from Render::updateInstances(). Pick one.
-    // TODO: `tlas = manager->getTLAS()` copies every node and instance vector on
-    // each rebuild. Nothing reads this copy; remove the member or share it.
-    void rebuildTLAS();
+    // Once per frame. Instance transforms change even when the batches do not.
+    void rebuildTLAS(uint32_t frame);
 
     std::vector<RenderInstance>& getRenderInstances(){ return instances; };
     RenderInstance* const getRenderInstance(size_t index){ return &instances[index]; };

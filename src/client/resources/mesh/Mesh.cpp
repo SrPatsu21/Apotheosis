@@ -6,7 +6,8 @@ Mesh::Mesh(
     const std::vector<Vertex>& vertices,
     const std::vector<uint32_t>& indices,
     const std::vector<SubMesh>& subMeshes,
-    AssetHandle asset
+    AssetHandle asset,
+    VkBufferUsageFlags extraBufferUsage
 ) :
     subMeshes(subMeshes),
     asset(asset)
@@ -15,14 +16,16 @@ Mesh::Mesh(
         std::make_unique<VertexBufferManager>(
             device,
             bufferManager,
-            vertices
+            vertices,
+            extraBufferUsage
         );
 
     indexBufferManager =
         std::make_unique<IndexBufferManager>(
             device,
             bufferManager,
-            indices
+            indices,
+            extraBufferUsage
         );
 
     // Address

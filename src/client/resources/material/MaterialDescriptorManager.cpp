@@ -24,8 +24,9 @@ MaterialDescriptorManager::MaterialDescriptorManager(
         throw std::invalid_argument("MaterialDescriptorManager: maxTextures must be at least 3");
     #endif
 
-    std::vector<VkDescriptorSetLayoutBinding> bindings(2);
+    std::vector<VkDescriptorSetLayoutBinding> bindings(4);
 
+    // Binding 0: material storage buffer. One MaterialGPU per element.
     bindings[0].binding = 0;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     bindings[0].descriptorCount = 1;
@@ -34,11 +35,30 @@ MaterialDescriptorManager::MaterialDescriptorManager(
         VK_SHADER_STAGE_FRAGMENT_BIT;
     bindings[0].pImmutableSamplers = nullptr;
 
+    // The three sampler arrays share maxTextures. A texture keeps its index
+    // in the array that matches its view, so the lengths have to be equal.
+    // Binding 1: sampler2D. An ordinary texture, sampled with a UV.
     bindings[1].binding = 1;
     bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[1].descriptorCount = maxTextures;
     bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     bindings[1].pImmutableSamplers = nullptr;
+
+    // Binding 2: samplerCube. One image with 6 square faces.
+    // Sampled with a direction (vec3), not with a UV.
+    bindings[2].binding = 2;
+    bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[2].descriptorCount = maxTextures;
+    bindings[2].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[2].pImmutableSamplers = nullptr;
+
+    // Binding 3: samplerCubeArray. Several cubemaps in one image.
+    // Sampled with vec4(direction, layer). The shader always uses layer 0.
+    bindings[3].binding = 3;
+    bindings[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[3].descriptorCount = maxTextures;
+    bindings[3].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[3].pImmutableSamplers = nullptr;
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -65,7 +85,8 @@ MaterialDescriptorManager::MaterialDescriptorManager(
 
     VkDescriptorPoolSize samplerPool{};
     samplerPool.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    samplerPool.descriptorCount = maxTextures;
+    // One slot per texture in each of the three sampler arrays.
+    samplerPool.descriptorCount = maxTextures * 3;
 
     poolSizes.push_back(samplerPool);
 
@@ -196,10 +217,16 @@ void MaterialDescriptorManager::updateTexture(
     imageInfo.imageView = texture->getImageView();
     imageInfo.sampler = texture->getSampler();
 
+    uint32_t binding = 1;
+    if (texture->getViewType() == VK_IMAGE_VIEW_TYPE_CUBE)
+        binding = 2;
+    else if (texture->getViewType() == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY)
+        binding = 3;
+
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     write.dstSet = descriptorSet;
-    write.dstBinding = 1;
+    write.dstBinding = binding;
     write.dstArrayElement = textureIndex;
     write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     write.descriptorCount = 1;

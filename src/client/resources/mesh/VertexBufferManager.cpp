@@ -3,7 +3,8 @@
 VertexBufferManager::VertexBufferManager(
         VkDevice device,
         BufferManager* bufferManager,
-        const std::vector<Vertex>& vertices
+        const std::vector<Vertex>& vertices,
+        VkBufferUsageFlags extraUsage
 ) :
     device(device)
 {
@@ -20,7 +21,7 @@ VertexBufferManager::VertexBufferManager(
     memcpy(data, vertices.data(), static_cast<size_t>(bufferSize));
     vkUnmapMemory(device, stagingBufferMemory);
 
-    bufferManager->createBuffer(bufferSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, this->vertexBuffer);
+    bufferManager->createBuffer(bufferSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | extraUsage, this->vertexBuffer);
     bufferManager->allocateBufferMemory(this->vertexBuffer, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, this->vertexBufferMemory, true);
     vkBindBufferMemory(device, this->vertexBuffer, this->vertexBufferMemory, 0);
 

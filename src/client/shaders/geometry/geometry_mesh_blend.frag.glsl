@@ -1,5 +1,7 @@
 #version 450
 
+#extension GL_GOOGLE_include_directive : require
+
 layout(std140, set = 0, binding = 0) uniform UniformBufferGlobal
 {
     mat4 view;
@@ -30,6 +32,10 @@ layout(set = 1, binding = 0) readonly buffer MaterialBuffer
 };
 
 layout(set = 1, binding = 1) uniform sampler2D textures[1024];
+layout(set = 1, binding = 2) uniform samplerCube cubeTextures[1024];
+layout(set = 1, binding = 3) uniform samplerCubeArray cubeArrayTextures[1024];
+
+#include "material_sample.glsl"
 
 layout(push_constant) uniform MaterialPushConstant
 {
@@ -58,14 +64,21 @@ void main()
 {
     MaterialGPU material = materials[materialPush.materialIndex];
 
+    // Cubemap lookup direction: reflection of the view ray on the geometric normal.
+    vec3 cubeDirection = reflect(
+        normalize(fragWorldPos - ubo.cameraPosition.xyz),
+        normalize(fragNormal)
+    );
+
     // --------------------------------------------------
     // Albedo
     // --------------------------------------------------
 
     vec4 albedo =
-        texture(
-            textures[material.baseColorTexture],
-            fragTexCoord
+        sampleMaterialTexture(
+            material.baseColorTexture,
+            fragTexCoord,
+            cubeDirection
         ) *
         material.baseColorFactor;
 
@@ -74,9 +87,10 @@ void main()
     // --------------------------------------------------
 
     vec3 tangentNormal =
-        texture(
-            textures[material.normalTexture],
-            fragTexCoord
+        sampleMaterialTexture(
+            material.normalTexture,
+            fragTexCoord,
+            cubeDirection
         ).xyz * 2.0 - 1.0;
 
     vec3 N = normalize(fragNormal);
@@ -96,11 +110,10 @@ void main()
     // --------------------------------------------------
 
     vec4 mr =
-        texture(
-            textures[
-                material.metallicRoughnessTexture
-            ],
-            fragTexCoord
+        sampleMaterialTexture(
+            material.metallicRoughnessTexture,
+            fragTexCoord,
+            cubeDirection
         );
 
     float metallic =

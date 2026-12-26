@@ -20,15 +20,20 @@ DeferredLightingDescriptorManager(
     //
     // set = 0
     //
-    // binding 0 -> Deferred Lighting
+    // binding 0 -> opaque light that reached the surface
+    // binding 1 -> transparent light that reached the surface
     // ------------------------------------------------------------
 
-    std::array<VkDescriptorSetLayoutBinding, 1> bindings{};
-    bindings[0].binding = 0;
-    bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    bindings[0].descriptorCount = 1;
-    bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    bindings[0].pImmutableSamplers = nullptr;
+    std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
+
+    for (uint32_t i = 0; i < bindings.size(); ++i)
+    {
+        bindings[i].binding = i;
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings[i].pImmutableSamplers = nullptr;
+    }
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -51,7 +56,7 @@ DeferredLightingDescriptorManager(
 
     VkDescriptorPoolSize poolSize{};
     poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSize.descriptorCount = 1;
+    poolSize.descriptorCount = 2;
 
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -94,28 +99,40 @@ DeferredLightingDescriptorManager(
     // Image Info
     // ------------------------------------------------------------
 
-    VkDescriptorImageInfo imageInfo{};
-    imageInfo.sampler = deferredLightingBuffer->getSample();
-    imageInfo.imageView = deferredLightingBuffer->getView();
-    imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    std::array<VkDescriptorImageInfo, 2> imageInfos{};
+    const std::array<VkImageView, 2> views = {
+        deferredLightingBuffer->getView(),
+        deferredLightingBuffer->getTransparentView()
+    };
+
+    for (size_t i = 0; i < imageInfos.size(); ++i)
+    {
+        imageInfos[i].sampler = deferredLightingBuffer->getSample();
+        imageInfos[i].imageView = views[i];
+        imageInfos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    }
 
     // ------------------------------------------------------------
     // Descriptor Write
     // ------------------------------------------------------------
 
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = descriptorSet;
-    write.dstBinding = 0;
-    write.dstArrayElement = 0;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.descriptorCount = 1;
-    write.pImageInfo = &imageInfo;
+    std::array<VkWriteDescriptorSet, 2> writes{};
+
+    for (uint32_t i = 0; i < writes.size(); ++i)
+    {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = descriptorSet;
+        writes[i].dstBinding = i;
+        writes[i].dstArrayElement = 0;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[i].descriptorCount = 1;
+        writes[i].pImageInfo = &imageInfos[i];
+    }
 
     vkUpdateDescriptorSets(
         device,
-        1,
-        &write,
+        static_cast<uint32_t>(writes.size()),
+        writes.data(),
         0,
         nullptr
     );

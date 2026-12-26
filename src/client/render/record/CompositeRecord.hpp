@@ -10,6 +10,8 @@ public:
     static void record(
         VkCommandBuffer cmd,
         GraphicsPipelineManager* graphicsPipeline,
-        VkDescriptorSet deferredLightingSet
+        VkDescriptorSet deferredLightingSet,
+        VkDescriptorSet gBufferSet,
+        VkDescriptorSet transparentGBufferSet
     );
 };

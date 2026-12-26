@@ -1,11 +1,35 @@
 #include "ResourceManager.hpp"
+#include "../../common/assets/AssimpModelLoader.hpp"
+#include "../raytracing/AccelerationBackendFactory.hpp"
 
 #include <stdexcept>
+
+namespace
+{
+    std::vector<SubMesh> remapSubMeshes(
+        const MeshImportData& importData,
+        const std::vector<uint32_t>& materialIndices
+    )
+    {
+        std::vector<SubMesh> subMeshes = importData.subMeshes;
+
+        for (SubMesh& subMesh : subMeshes)
+        {
+            if (subMesh.materialIndex >= materialIndices.size())
+                throw std::runtime_error("Invalid material index in imported SubMesh");
+
+            subMesh.materialIndex = materialIndices[subMesh.materialIndex];
+        }
+
+        return subMeshes;
+    }
+}
 
 ResourceManager::ResourceManager(
     VkPhysicalDevice physicalDevice,
     VkDevice device,
-    BufferManager* bufferManager
+    BufferManager* bufferManager,
+    const Config::ConfigTable& config
 ) :
     physicalDevice(physicalDevice),
     device(device),
@@ -16,56 +40,36 @@ ResourceManager::ResourceManager(
         device,
         bufferManager,
         &samplerManager,
-        1024
+        config.resources.maxTextures
     ),
     materialManager(
         device,
         bufferManager,
         &textureManager,
-        1024,
-        1024
+        config.resources.maxMaterials,
+        config.resources.maxTextures
     )
 {
-    accelerationStructureManager =
-        new AccelerationStructureManager<
-            DefaultTLASBuilder,
-            DefaultBLASBuilder
-        >(bufferManager);
+    accelerationBackend = AccelerationBackendFactory::create(
+        config,
+        physicalDevice,
+        bufferManager
+    );
+
+    if (config.rayTracing.backend == Config::RayTracingBackend::Hardware)
+        meshBufferUsage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
 }
 
-std::shared_ptr<Mesh> ResourceManager::getMesh(
-    const std::string& assetId
+std::vector<uint32_t> ResourceManager::createMaterials(
+    AssetHandle asset,
+    const MeshImportData& importData
 )
 {
-    const AssetHandle asset = assetStore.resolve(assetId);
+    std::vector<uint32_t> materialIndices(importData.materials.size());
 
-    auto [it, inserted] = meshes.try_emplace(asset);
-
-    if (!inserted)
+    for (uint32_t i = 0; i < importData.materials.size(); ++i)
     {
-        if (auto mesh = it->second.lock())
-            return mesh;
-    }
-
-    MeshImportData importData =
-        AssimpModelLoader::load(assetStore.modelPathOf(asset).string());
-
-    std::shared_ptr<Mesh> mesh =
-        std::make_shared<Mesh>(
-            device,
-            bufferManager,
-            importData.vertices,
-            importData.indices,
-            importData.subMeshes,
-            asset
-        );
-
-    std::vector<uint32_t> materialIndices;
-    materialIndices.resize(importData.materials.size());
-
-    for (uint32_t i = 0; i < importData.materials.size(); i++)
-    {
-        const auto& materialData = importData.materials[i];
+        const MaterialImportData& materialData = importData.materials[i];
 
         MaterialData material{};
 
@@ -88,38 +92,68 @@ std::shared_ptr<Mesh> ResourceManager::getMesh(
 
         materialIndices[i] =
             materialManager.createMaterial(
-                mesh.get(),
+                asset,
                 i,
                 material
             );
     }
 
-    for (uint32_t i = 0; i < importData.subMeshes.size(); i++)
-    {
-        uint32_t assimpMaterialIndex = importData.subMeshes[i].materialIndex;
-
-        if (assimpMaterialIndex >= materialIndices.size())
-            throw std::runtime_error("Invalid material index in imported SubMesh");
-
-        importData.subMeshes[i].materialIndex = materialIndices[assimpMaterialIndex];
-    }
-
-
-    mesh->setSubMeshes(importData.subMeshes);
-
-    accelerationStructureManager->createBLASes(
-        asset,
-        mesh->getVertexDeviceAddress(),
-        mesh->getIndexDeviceAddress(),
-        importData.vertices,
-        importData.indices,
-        mesh->getSubMeshes()
-    );
-    meshes[asset] = mesh;
-
-    return mesh;
+    return materialIndices;
 }
 
-ResourceManager::~ResourceManager(){
-    delete accelerationStructureManager;
+Mesh* ResourceManager::getMesh(
+    const std::string& assetId
+)
+{
+    const AssetHandle asset = assetStore.resolve(assetId);
+
+    if (const auto found = meshes.find(asset); found != meshes.end())
+        return found->second.get();
+
+    const MeshImportData importData =
+        AssimpModelLoader::load(assetStore.modelPathOf(asset).string());
+
+    const std::vector<uint32_t> materialIndices = createMaterials(asset, importData);
+    const std::vector<SubMesh> subMeshes = remapSubMeshes(importData, materialIndices);
+
+    auto mesh = std::make_unique<Mesh>(
+        device,
+        bufferManager,
+        importData.vertices,
+        importData.indices,
+        subMeshes,
+        asset,
+        meshBufferUsage
+    );
+
+    Mesh* raw = mesh.get();
+
+    accelerationBackend->createBLASes(
+        asset,
+        raw->getVertexDeviceAddress(),
+        raw->getIndexDeviceAddress(),
+        importData.vertices,
+        importData.indices,
+        raw->getSubMeshes()
+    );
+
+    meshes.emplace(asset, std::move(mesh));
+
+    return raw;
+}
+
+void ResourceManager::clear()
+{
+    // BLAS objects still name the mesh buffers. Wait, drop the BLAS, then the meshes.
+    vkDeviceWaitIdle(device);
+
+    if (accelerationBackend)
+        accelerationBackend->clear();
+
+    meshes.clear();
+}
+
+ResourceManager::~ResourceManager()
+{
+    clear();
 }

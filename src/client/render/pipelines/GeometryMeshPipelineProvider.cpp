@@ -104,7 +104,7 @@ void GeometryMeshPipelineProvider::createPipelines(
     VkPipelineMultisampleStateCreateInfo multiSampling;
 
     GraphicsPipelineHelper::createMultisampleState(
-        ctx.msaa,
+        ctx.geometrySamples,
         multiSampling
     );
 

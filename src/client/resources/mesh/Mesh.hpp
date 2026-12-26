@@ -28,7 +28,8 @@ public:
         const std::vector<Vertex>& vertices,
         const std::vector<uint32_t>& indices,
         const std::vector<SubMesh>& subMeshes,
-        AssetHandle asset
+        AssetHandle asset,
+        VkBufferUsageFlags extraBufferUsage = 0
     );
 
     ~Mesh() = default;
@@ -38,15 +39,6 @@ public:
 
     Mesh(Mesh&&) noexcept = delete;
     Mesh& operator=(Mesh&&) noexcept = delete;
-
-    // TODO: Two-phase initialization. Pass final SubMeshes to the constructor and
-    // remove this setter.
-    void setSubMeshes(
-        const std::vector<SubMesh>& subMeshes
-    )
-    {
-        this->subMeshes = subMeshes;
-    }
 
     VkBuffer getIndexBuffer() const { return indexBufferManager->getIndexBuffer(); }
     VkBuffer getVertexBuffer() const { return vertexBufferManager->getVertexBuffer(); }

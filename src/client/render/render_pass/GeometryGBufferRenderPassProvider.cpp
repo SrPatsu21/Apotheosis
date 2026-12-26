@@ -12,6 +12,8 @@ GeometryGBufferRenderPassProvider::build(
     // GBuffer
     // ============================================================
 
+    // The samples stay in these images. Lighting fetches them;
+    // there is no second resolved copy.
     const uint32_t position =
         RenderPassHelper::addColorAttachment(
             description,
